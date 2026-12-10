@@ -37,6 +37,8 @@ public class DeviceDetector {
         public final int ramAvailableMb;
         public final int androidApiLevel;
         public final String vulkanVersion;
+        /** Vulkan API del primer dispositivo &gt;= 1.3 (lo que el host exige para dibujar). */
+        public final boolean vulkan13;
         public final boolean hasTurnipDriver;
         public final PerformanceTier tier;
         public final int screenWidth;
@@ -46,6 +48,7 @@ public class DeviceDetector {
         public DeviceInfo(String model, String manufacturer, String gpu,
                           String cpuArchitecture, int cpuCores, int ramTotalMb,
                           int ramAvailableMb, int androidApiLevel, String vulkanVersion,
+                          boolean vulkan13,
                           boolean hasTurnipDriver, PerformanceTier tier,
                           int screenWidth, int screenHeight, float screenDensity) {
             this.model = model;
@@ -57,6 +60,7 @@ public class DeviceDetector {
             this.ramAvailableMb = ramAvailableMb;
             this.androidApiLevel = androidApiLevel;
             this.vulkanVersion = vulkanVersion;
+            this.vulkan13 = vulkan13;
             this.hasTurnipDriver = hasTurnipDriver;
             this.tier = tier;
             this.screenWidth = screenWidth;
@@ -83,7 +87,9 @@ public class DeviceDetector {
         int ramTotal = detectTotalRamMb();
         int ramAvail = detectAvailableRamMb();
         int apiLevel = Build.VERSION.SDK_INT;
-        String vulkan = detectVulkanVersion();
+        int vulkanApi = detectVulkanApi();
+        String vulkan = formatVulkanVersion(vulkanApi);
+        boolean vulkan13 = vulkanApi >= VK_MAKE_VERSION_1_3;
         boolean turnip = hasTurnipDriver();
         PerformanceTier tier = classifyTier(gpu, cpuCores, ramTotal, ramAvail, turnip);
 
@@ -97,7 +103,7 @@ public class DeviceDetector {
 
         return new DeviceInfo(
                 model, manufacturer, gpu, cpuArch, cpuCores,
-                ramTotal, ramAvail, apiLevel, vulkan, turnip, tier,
+                ramTotal, ramAvail, apiLevel, vulkan, vulkan13, turnip, tier,
                 metrics.widthPixels, metrics.heightPixels, metrics.density
         );
     }
@@ -191,12 +197,36 @@ public class DeviceDetector {
     }
 
     /** Detecta la versiÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â³n de Vulkan disponible */
-    private String detectVulkanVersion() {
-        PackageManager pm = context.getPackageManager();
-        if (pm.hasSystemFeature(PackageManager.FEATURE_VULKAN_HARDWARE_VERSION)) {
-            return "1.3+";
+    /** VK_MAKE_VERSION(1, 3, 0): por debajo de esto el host no dibuja (vka_dev.c). */
+    private static final int VK_MAKE_VERSION_1_3 = (1 << 22) | (3 << 12);
+
+    /**
+     * Version de Vulkan del primer dispositivo fisico, medida con el cargador real
+     * (PackBuilder.vulkanApiVersion, via libnxpack). Las features del sistema sobre-reportan
+     * en algunos Mali ("vulkan.version" presente no significa 1.3: un TECNO/Mali-G76 con
+     * driver 1.1.131 marcaba "1.3+"); solo se usan como respaldo si no hay sonda nativa.
+     */
+    private int detectVulkanApi() {
+        int api = 0;
+        try {
+            api = com.rupeex.core.pack.PackBuilder.vulkanApiVersion();
+        } catch (Throwable ignored) {
         }
-        return "1.0/1.1";
+        if (api != 0) return api;
+        PackageManager pm = context.getPackageManager();
+        try {
+            if (pm.hasSystemFeature(PackageManager.FEATURE_VULKAN_LEVEL_1_3)) return VK_MAKE_VERSION_1_3;
+            if (pm.hasSystemFeature(PackageManager.FEATURE_VULKAN_LEVEL_1_2)) return (1 << 22) | (2 << 12);
+        } catch (Throwable ignored) {
+        }
+        if (pm.hasSystemFeature(PackageManager.FEATURE_VULKAN_HARDWARE_VERSION)) return (1 << 22) | (1 << 12);
+        return 0;
+    }
+
+    private static String formatVulkanVersion(int api) {
+        if (api == 0) return "sin Vulkan";
+        int major = api >> 22, minor = (api >> 12) & 0x3ff;
+        return major + "." + minor + (major > 1 || minor >= 3 ? "+" : "");
     }
 
     /** Detecta si el dispositivo tiene el driver Turnip (Vulkan para Qualcomm) */

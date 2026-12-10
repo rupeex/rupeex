@@ -90,7 +90,7 @@ jobs:
           $CC "${EXT[@]}" -o "$SP/lz4/frame/_frame.$SFX" "$L/lz4/frame/_frame.c" "$L/lz4libs/lz4.c" "$L/lz4libs/lz4hc.c" "$L/lz4libs/lz4frame.c" "$L/lz4libs/xxhash.c"
           # libnxpack.so (RupeeX JNI PackNative) and libpython3.14.so.
           cp "$P/lib/libpython3.14.so" "$STAGE/lib/"
-          $CC -shared -fPIC -O2 -Wall -I"$INC" -o "$STAGE/lib/libnxpack.so" android/ondevice/dm_pack_rupeex.c -L"$P/lib" -lpython3.14 -Wl,-z,max-page-size=16384
+          $CC -shared -fPIC -O2 -Wall -I"$INC" -o "$STAGE/lib/libnxpack.so" android/ondevice/dm_pack_rupeex.c -L"$P/lib" -lpython3.14 -Wl,-z,max-page-size=16384 -ldl
           # Native helpers (their own build.sh, NDK compiler).
           sh dm/third_party/zstd-zbic/build.sh "$STAGE/lib/libzbicdec.so" $CC -Wall
           $CC -shared -fPIC -O2 -Wall -Werror -Wl,-soname,libcra.so -Wl,-z,max-page-size=16384 -o "$STAGE/lib/libcra.so" dm/gfx/tools/cra_unscramble.c

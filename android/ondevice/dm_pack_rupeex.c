@@ -13,6 +13,8 @@
 #include <sched.h>
 #include <unistd.h>
 #include <errno.h>
+#include <dlfcn.h>
+#include <vulkan/vulkan.h>
 #ifdef __ANDROID__
 #include <jni.h>
 #endif
@@ -210,4 +212,37 @@ JNIEXPORT jint JNICALL Java_com_rupeex_core_pack_PackNative_run0(JNIEnv *e, jcla
 }
 
 JNIEXPORT jint JNICALL Java_com_rupeex_core_pack_PackNative_interrupt0(JNIEnv *e, jclass c) { return dm_pack_interrupt(); }
+
+// RupeeX: the Vulkan API version of the first physical device (VK_MAKE_VERSION), from the same loader the
+// host uses (it refuses below 1.3, vka_dev.c): the launcher's device card and FPS predictor read it here
+// instead of guessing from system features, which over-report on some Mali drivers. 0 when unavailable.
+JNIEXPORT jint JNICALL Java_com_rupeex_core_pack_PackNative_vulkanVersion0(JNIEnv *e, jclass c) {
+    void *h = dlopen("libvulkan.so", RTLD_NOW | RTLD_LOCAL);
+    if (!h) return 0;
+    PFN_vkCreateInstance create = (PFN_vkCreateInstance)dlsym(h, "vkCreateInstance");
+    PFN_vkEnumerateInstanceVersion enumVer = (PFN_vkEnumerateInstanceVersion)dlsym(h, "vkEnumerateInstanceVersion");
+    PFN_vkEnumeratePhysicalDevices enumDev = (PFN_vkEnumeratePhysicalDevices)dlsym(h, "vkEnumeratePhysicalDevices");
+    PFN_vkGetPhysicalDeviceProperties getProps = (PFN_vkGetPhysicalDeviceProperties)dlsym(h, "vkGetPhysicalDeviceProperties");
+    PFN_vkDestroyInstance destroy = (PFN_vkDestroyInstance)dlsym(h, "vkDestroyInstance");
+    if (!create || !enumDev || !getProps) { if (h) dlclose(h); return 0; }
+    uint32_t api = VK_API_VERSION_1_0;
+    if (enumVer) enumVer(&api);
+    VkApplicationInfo app = {VK_STRUCTURE_TYPE_APPLICATION_INFO, NULL, "RupeeX", VK_MAKE_VERSION(1, 0, 0), "RupeeX", VK_MAKE_VERSION(1, 0, 0), api};
+    VkInstanceCreateInfo ci = {VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO, NULL, 0, &app, 0, NULL, 0, NULL};
+    VkInstance inst = VK_NULL_HANDLE;
+    if (create(&ci, NULL, &inst) != VK_SUCCESS) { dlclose(h); return 0; }
+    uint32_t devApi = 0, n = 0;
+    if (enumDev(inst, &n, NULL) == VK_SUCCESS && n) {
+        VkPhysicalDevice *devs = calloc(n, sizeof *devs);
+        if (devs && enumDev(inst, &n, devs) == VK_SUCCESS) {
+            VkPhysicalDeviceProperties props;
+            getProps(devs[0], &props);
+            devApi = props.apiVersion;
+        }
+        free(devs);
+    }
+    if (destroy) destroy(inst, NULL);
+    dlclose(h);
+    return (jint)devApi;
+}
 #endif

@@ -153,6 +153,15 @@ public final class PackBuilder {
         return rc;
     }
 
+    /**
+     * Version de Vulkan del primer dispositivo fisico (VK_MAKE_VERSION), medida en el propio
+     * equipo; 0 si no se pudo medir. La usan la tarjeta del dispositivo y el predictor: sin
+     * Vulkan 1.3 el host no dibuja nada (vka_dev.c), aunque el pack este completo.
+     */
+    public static int vulkanApiVersion() {
+        return PackNative.vulkanApiVersion();
+    }
+
     /** Pide parar el generador en curso (lo que este corriendo en el telefono). */
     public static void cancelGenerate() {
         OnDevicePacker.cancel();

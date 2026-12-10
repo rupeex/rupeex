@@ -45,17 +45,52 @@ def tool_files(repo):
         'dm/gfx/tools/vk_android_spv_native/*.h',
         'dm/gfx/nvn/*.h',
         'dm/games/*.py',
+        'dm/peanuts/**/*.py',   # pack_android.py's rewrite reuse and friends (dm/peanuts/reuse/)
     ]
     out = []
     for pat in pats:
-        for path in sorted(glob.glob(os.path.join(repo, pat))):
-            if '__pycache__' in path or path.endswith('.pyc'):
+        for path in sorted(glob.glob(os.path.join(repo, pat), recursive=True)):
+            if '__pycache__' in path or path.endswith('.pyc') or '/tests/' in path.replace(os.sep, '/'):
                 continue
             arc = os.path.relpath(path, repo).replace(os.sep, '/')
             out.append((arc, open(path, 'rb').read()))
+    # dmsh_chain.version() hashes its FILES (dmsh_pull.metal, the translator sources, the lock, Ryujinx's
+    # shader sources...): take that list from the tool itself so it can never drift from the zip.
+    try:
+        sys.path.insert(0, os.path.join(repo, 'dm', 'gfx', 'tools'))
+        import dmsh_chain
+        seen = {n for n, _ in out}
+        for f in dmsh_chain.FILES:
+            path = os.path.normpath(os.path.join(repo, 'dm', 'gfx', f))
+            arc = os.path.relpath(path, repo).replace(os.sep, '/')
+            if arc in seen:
+                continue
+            if not os.path.isfile(path):
+                sys.exit('[RED] make_tools_zip: chain file missing in the tree: ' + arc)
+            out.append((arc, open(path, 'rb').read()))
+            seen.add(arc)
+    except ImportError:
+        sys.exit('[RED] make_tools_zip: cannot import dmsh_chain from the tree')
+    # The translator library's tree digest (xlate_tree.py) hashes every .cs/.csproj of the translator and the
+    # Ryujinx projects it compiles from: the phone recomputes it over this zip and refuses a mismatch, so the
+    # full set (not only dmsh_chain's fifteen) has to be here too.
+    try:
+        import xlate_tree
+        seen = {n for n, _ in out}
+        for rel in xlate_tree.files():
+            if rel in seen:
+                continue
+            path = os.path.join(repo, rel.replace('/', os.sep))
+            if not os.path.isfile(path):
+                sys.exit('[RED] make_tools_zip: xlate tree file missing in the tree: ' + rel)
+            out.append((rel, open(path, 'rb').read()))
+            seen.add(rel)
+    except ImportError:
+        sys.exit('[RED] make_tools_zip: cannot import xlate_tree from the tree')
     must = ['scripts/pack_android.py', 'scripts/pack_dump.py', 'dm/tools/patch_nso.py',
             'dm/gfx/tools/shader_split.py', 'dm/gfx/tools/vk_android_build.py', 'dm/gfx/tools/vk_android_same.tsv',
-            'dm/gfx/tools/vk_android_spv_native/spvn.c', 'dm/gfx/nvn/dmsh_chain_vk.h', 'dm/gfx/nvn/dmsh_abi_vk.h']
+            'dm/gfx/tools/vk_android_spv_native/spvn.c', 'dm/gfx/nvn/dmsh_chain_vk.h', 'dm/gfx/nvn/dmsh_abi_vk.h',
+            'dm/gfx/tools/dmsh_chain.lock', 'dm/ios/tools/ios_metal.py']
     have = {n for n, _ in out}
     missing = [m for m in must if m not in have]
     if missing:

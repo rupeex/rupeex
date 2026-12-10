@@ -68,6 +68,15 @@ public class FpsPredictor {
                               int gameMinCpuCores, int gameMinRamMb,
                               boolean gameIsDemanding) {
 
+        // Sin Vulkan 1.3 el host ni siquiera dibuja (vka_dev.c): el pack se crea perfecto en
+        // el telefono, pero en este equipo el juego corre sin imagen. Nada de [OK] aqui.
+        if (!deviceInfo.vulkan13) {
+            return new Prediction(gameTitle, titleId, GraphicsTier.LOW,
+                    PerformanceLevel.MAY_STRUGGLE, 0, 0,
+                    "Este equipo tiene Vulkan " + deviceInfo.vulkanVersion
+                            + ": el juego corre pero no dibuja. Prueba en un equipo con Vulkan 1.3 o mas.");
+        }
+
         GraphicsTier recommended = GraphicsTier.forDevice(deviceInfo.tier);
 
         // Ajustar tier según requerimientos del juego

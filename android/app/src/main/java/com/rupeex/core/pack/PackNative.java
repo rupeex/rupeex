@@ -44,6 +44,21 @@ final class PackNative {
 
     private static native int interrupt0();
 
+    private static native int vulkanVersion0();
+
+    /**
+     * Version de Vulkan del primer dispositivo fisico (empaquetada VK_MAKE_VERSION), leida con el
+     * mismo cargador que usa el host; 0 si no se pudo (sin etapa del generador o sin Vulkan).
+     */
+    static int vulkanApiVersion() {
+        try {
+            System.loadLibrary("nxpack");
+            return vulkanVersion0();
+        } catch (Throwable e) {
+            return 0;
+        }
+    }
+
     /** ¿Trae esta APK el generador en el telefono (assets/pack/version.txt)? */
     static boolean included(Context c) {
         try (InputStream in = c.getAssets().open("pack/version.txt")) {
