@@ -11,6 +11,14 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import java.io.File;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipInputStream;
 
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
@@ -38,6 +46,9 @@ public class RupeeXSettingsActivity extends AppCompatActivity {
     /** Pestaña inicial de la biblioteca: 0 bien, 1 regular, 2 difícil, 3 XCI/NSP. */
     public static final String PREF_DEFAULT_TAB = "default_library_tab";
     public static final String PREF_DRIVER = "gpu_driver";
+    /** Carpeta interna (files/drivers/custom) del driver importado (Turnip/PanVK), si lo hay. */
+    public static final String PREF_CUSTOM_DRIVER_DIR = "custom_driver_dir";
+    public static final String PREF_CUSTOM_DRIVER_NAME = "custom_driver_name";
     public static final String PREF_KEYS_URI = "keys_uri";
     public static final String PREF_KEYS_NAME = "keys_name";
     public static final String PREF_CONTROLS_ENABLED = "controls_enabled";
@@ -66,6 +77,8 @@ public class RupeeXSettingsActivity extends AppCompatActivity {
     private Spinner spinnerDriver;
     private TextView tvGraphicsDesc;
     private TextView tvDriverDesc;
+    private TextView tvDriverStatus;
+    private MaterialButton btnImportDriver;
     private TextView tvKeysStatus;
     private SwitchMaterial switchControls;
     private SwitchMaterial switchVibration;
@@ -94,6 +107,16 @@ public class RupeeXSettingsActivity extends AppCompatActivity {
                                 .apply();
                         tvKeysStatus.setText("Claves cargadas: " + name);
                         Toast.makeText(this, "Claves guardadas: " + name, Toast.LENGTH_SHORT).show();
+                    }
+                }
+            });
+
+    private final ActivityResultLauncher<Intent> driverPickerLauncher =
+            registerForActivityResult(new ActivityResultContracts.StartActivityForResult(), result -> {
+                if (result.getResultCode() == Activity.RESULT_OK && result.getData() != null) {
+                    Uri uri = result.getData().getData();
+                    if (uri != null) {
+                        importDriverZip(uri);
                     }
                 }
             });
@@ -227,10 +250,13 @@ public class RupeeXSettingsActivity extends AppCompatActivity {
         // --- DRIVER GPU ---
         spinnerDriver = findViewById(R.id.spinner_driver);
         tvDriverDesc = findViewById(R.id.tv_driver_desc);
+        tvDriverStatus = findViewById(R.id.tv_driver_status);
+        btnImportDriver = findViewById(R.id.btn_import_driver);
+        btnImportDriver.setOnClickListener(v -> openDriverPicker());
 
         String[] driverOptions = {
                 "Sistema (recomendado)",
-                "Turnip (solo Qualcomm Adreno)"
+                "Driver importado (Turnip / PanVK)"
         };
         ArrayAdapter<String> driverAdapter = new ArrayAdapter<>(this,
                 android.R.layout.simple_spinner_item, driverOptions);
@@ -238,14 +264,17 @@ public class RupeeXSettingsActivity extends AppCompatActivity {
         spinnerDriver.setAdapter(driverAdapter);
 
         String savedDriver = prefs.getString(PREF_DRIVER, "system");
-        int driverIndex = "turnip".equals(savedDriver) ? 1 : 0;
+        // Compatibilidad: el antiguo valor "turnip" solo cargaba si habia driver instalado.
+        boolean hasCustom = installedCustomDriverDir() != null;
+        int driverIndex = ("custom".equals(savedDriver) || "turnip".equals(savedDriver)) && hasCustom ? 1 : 0;
         spinnerDriver.setSelection(driverIndex);
         updateDriverDesc(driverIndex);
+        updateDriverStatus();
 
         spinnerDriver.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener() {
             @Override
             public void onItemSelected(android.widget.AdapterView<?> parent, android.view.View view, int position, long id) {
-                String driver = position == 1 ? "turnip" : "system";
+                String driver = position == 1 ? "custom" : "system";
                 prefs.edit().putString(PREF_DRIVER, driver).apply();
                 updateDriverDesc(position);
             }
@@ -517,10 +546,190 @@ public class RupeeXSettingsActivity extends AppCompatActivity {
 
     private void updateDriverDesc(int position) {
         if (position == 1) {
-            tvDriverDesc.setText("Turnip: driver Mesa para Adreno. En MediaTek/Mali no aplica, usa Sistema.");
+            tvDriverDesc.setText("Driver importado: Turnip en Adreno o PanVK en Mali, desde el ZIP de abajo. "
+                    + "Es la via para equipos cuyo driver de fabrica no llega a Vulkan 1.3 (el juego correria sin imagen).");
         } else {
             tvDriverDesc.setText("Sistema: usa el driver Vulkan del fabricante.");
         }
+    }
+
+    private void openDriverPicker() {
+        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType("*/*");
+        intent.putExtra(Intent.EXTRA_TITLE, "driver.zip");
+        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        driverPickerLauncher.launch(intent);
+    }
+
+    /** Carpeta del driver importado instalado (files/drivers/custom), o null si no hay uno valido. */
+    private File installedCustomDriverDir() {
+        String dir = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+                .getString(PREF_CUSTOM_DRIVER_DIR, null);
+        if (dir == null) return null;
+        File f = new File(dir);
+        return f.isDirectory() && new File(f, "meta.json").isFile() ? f : null;
+    }
+
+    private void updateDriverStatus() {
+        File dir = installedCustomDriverDir();
+        if (dir == null) {
+            tvDriverStatus.setText("Sin driver importado: instala un ZIP de PanVK (Mali) o Turnip (Adreno).");
+        } else {
+            String name = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+                    .getString(PREF_CUSTOM_DRIVER_NAME, null);
+            tvDriverStatus.setText("Driver instalado: " + (name != null ? name : dir.getName()));
+        }
+    }
+
+    /**
+     * Instala un paquete de driver (ZIP con meta.json + la .so, formato adrenotools que usan
+     * Turnip/PanVK) en files/drivers/custom. El host lo carga por DM_VK_DRIVER; sin un ZIP
+     * valido no se toca el driver anterior.
+     */
+    private void importDriverZip(Uri uri) {
+        if (btnImportDriver != null) {
+            btnImportDriver.setEnabled(false);
+            btnImportDriver.setText("Instalando driver...");
+        }
+        new Thread(() -> {
+            String error = null;
+            String driverName = null;
+            File finalDir = null;
+            File driversRoot = new File(getFilesDir(), "drivers");
+            File staging = new File(driversRoot, "custom-staging");
+            try {
+                deleteRecursively(staging);
+                if (!staging.mkdirs()) throw new IOException("sin espacio para instalar");
+                try (InputStream in = getContentResolver().openInputStream(uri)) {
+                    if (in == null) throw new IOException("no se pudo leer el ZIP elegido");
+                    try (ZipInputStream zin = new ZipInputStream(in)) {
+                        ZipEntry entry;
+                        byte[] buf = new byte[8192];
+                        String rootPath = staging.getCanonicalPath();
+                        while ((entry = zin.getNextEntry()) != null) {
+                            File dest = new File(staging, entry.getName());
+                            // Nada fuera de la carpeta de instalacion (proteccion zip-slip).
+                            if (!dest.getCanonicalPath().startsWith(rootPath + File.separator)) {
+                                zin.closeEntry();
+                                continue;
+                            }
+                            if (entry.isDirectory()) {
+                                dest.mkdirs();
+                            } else {
+                                dest.getParentFile().mkdirs();
+                                try (FileOutputStream out = new FileOutputStream(dest)) {
+                                    int n;
+                                    while ((n = zin.read(buf)) > 0) out.write(buf, 0, n);
+                                }
+                            }
+                            zin.closeEntry();
+                        }
+                    }
+                }
+                File metaDir = findMetaDir(staging);
+                if (metaDir == null) {
+                    throw new IOException("ese ZIP no trae meta.json de driver (PanVK/Turnip)");
+                }
+                File meta = new File(metaDir, "meta.json");
+                String lib = readMetaString(meta, "libraryName");
+                if (lib == null || !new File(metaDir, lib).isFile()) {
+                    throw new IOException("meta.json no nombra una libreria presente en el ZIP");
+                }
+                driverName = readMetaString(meta, "name");
+                if (driverName == null) driverName = lib;
+                File custom = new File(driversRoot, "custom");
+                deleteRecursively(custom);
+                custom.mkdirs();
+                File source = metaDir;
+                File[] kids = source.listFiles();
+                if (kids != null) {
+                    for (File kid : kids) {
+                        File target = new File(custom, kid.getName());
+                        if (!kid.renameTo(target)) {
+                            copyRecursively(kid, target);
+                            deleteRecursively(kid);
+                        }
+                    }
+                }
+                finalDir = custom;
+            } catch (Exception ex) {
+                error = ex.getMessage() != null ? ex.getMessage() : "no se pudo instalar el driver";
+            } finally {
+                deleteRecursively(staging);
+            }
+            final String err = error;
+            final String dname = driverName;
+            final File fdir = finalDir;
+            runOnUiThread(() -> {
+                if (btnImportDriver != null) {
+                    btnImportDriver.setEnabled(true);
+                    btnImportDriver.setText("Instalar driver desde un ZIP (PanVK / Turnip)");
+                }
+                if (err == null && fdir != null) {
+                    getSharedPreferences(PREFS_NAME, MODE_PRIVATE).edit()
+                            .putString(PREF_CUSTOM_DRIVER_DIR, fdir.getAbsolutePath())
+                            .putString(PREF_CUSTOM_DRIVER_NAME, dname)
+                            .putString(PREF_DRIVER, "custom")
+                            .apply();
+                    if (spinnerDriver != null) spinnerDriver.setSelection(1);
+                    updateDriverStatus();
+                    Toast.makeText(this, "Driver instalado: " + dname, Toast.LENGTH_LONG).show();
+                } else {
+                    Toast.makeText(this, "Driver no instalado: " + err, Toast.LENGTH_LONG).show();
+                }
+            });
+        }).start();
+    }
+
+    private File findMetaDir(File root) {
+        if (new File(root, "meta.json").isFile()) return root;
+        File[] kids = root.listFiles();
+        if (kids != null) {
+            for (File kid : kids) {
+                if (kid.isDirectory() && new File(kid, "meta.json").isFile()) return kid;
+            }
+        }
+        return null;
+    }
+
+    private String readMetaString(File meta, String key) {
+        try (InputStream in = new java.io.FileInputStream(meta)) {
+            byte[] buf = new byte[8192];
+            int n = in.read(buf);
+            if (n <= 0) return null;
+            String text = new String(buf, 0, n, StandardCharsets.UTF_8);
+            Matcher m = Pattern.compile("\"" + Pattern.quote(key) + "\"\\s*:\\s*\"([^\"]+)\"").matcher(text);
+            return m.find() ? m.group(1) : null;
+        } catch (Exception ignored) {
+            return null;
+        }
+    }
+
+    private void copyRecursively(File src, File dst) throws IOException {
+        if (src.isDirectory()) {
+            dst.mkdirs();
+            File[] kids = src.listFiles();
+            if (kids != null) {
+                for (File kid : kids) copyRecursively(kid, new File(dst, kid.getName()));
+            }
+        } else {
+            try (InputStream in = new java.io.FileInputStream(src);
+                 FileOutputStream out = new FileOutputStream(dst)) {
+                byte[] buf = new byte[8192];
+                int n;
+                while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+            }
+        }
+    }
+
+    private void deleteRecursively(File f) {
+        if (f == null || !f.exists()) return;
+        File[] kids = f.listFiles();
+        if (f.isDirectory() && kids != null) {
+            for (File kid : kids) deleteRecursively(kid);
+        }
+        f.delete();
     }
 
     @Override

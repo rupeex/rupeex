@@ -127,7 +127,7 @@
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="El driver del sistema es el más compatible. Turnip (Mesa) puede dar más FPS en GPU Qualcomm Adreno, pero no aplica en MediaTek/Mali."
+            android:text="El driver del sistema es el más compatible. Un driver importado (Turnip para Adreno, PanVK para Mali) puede dar Vulkan 1.3 en equipos cuyo driver de fábrica no lo trae."
             android:textColor="@color/rupeex_text_secondary"
             android:textSize="14sp"
             android:layout_marginBottom="12dp"/>
@@ -145,6 +145,25 @@
             android:text="Sistema: usa el driver Vulkan del fabricante."
             android:textColor="@color/rupeex_text_secondary"
             android:textSize="13sp"
+            android:layout_marginBottom="8dp"/>
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btn_import_driver"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Instalar driver desde un ZIP (PanVK / Turnip)"
+            app:cornerRadius="12dp"
+            app:backgroundTint="@color/rupeex_primary"
+            android:layout_marginBottom="8dp"/>
+
+        <TextView
+            android:id="@+id/tv_driver_status"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Sin driver importado"
+            android:textColor="@color/rupeex_accent"
+            android:textSize="13sp"
+            android:textStyle="italic"
             android:layout_marginBottom="24dp"/>
 
         <!-- ========== INFORMACIÓN DEL DISPOSITIVO ========== -->

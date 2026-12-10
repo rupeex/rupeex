@@ -71,10 +71,13 @@ public class FpsPredictor {
         // Sin Vulkan 1.3 el host ni siquiera dibuja (vka_dev.c): el pack se crea perfecto en
         // el telefono, pero en este equipo el juego corre sin imagen. Nada de [OK] aqui.
         if (!deviceInfo.vulkan13) {
+            String hint = deviceInfo.hasCustomDriver
+                    ? "Tienes un driver importado (Turnip/PanVK): activalo en Ajustes > Driver GPU y pruébalo; si tampoco dibuja, este equipo no sirve por ahora."
+                    : "Prueba en un equipo con Vulkan 1.3 o mas, o importa un driver PanVK/Turnip en Ajustes > Driver GPU.";
             return new Prediction(gameTitle, titleId, GraphicsTier.LOW,
                     PerformanceLevel.MAY_STRUGGLE, 0, 0,
                     "Este equipo tiene Vulkan " + deviceInfo.vulkanVersion
-                            + ": el juego corre pero no dibuja. Prueba en un equipo con Vulkan 1.3 o mas.");
+                            + ": el juego corre pero no dibuja. " + hint);
         }
 
         GraphicsTier recommended = GraphicsTier.forDevice(deviceInfo.tier);

@@ -402,7 +402,18 @@ public class GameActivity extends AppCompatActivity {
         if (pairsF.isFile()) envList.add("DM_PROFILE_PAIRS=" + pairsF.getAbsolutePath());
         File progsF = new File(kitDir, "programs.bin");
         if (progsF.isFile()) envList.add("DM_PROFILE_PROGRAMS=" + progsF.getAbsolutePath());
-        envList.add("DM_VK_DRIVER=" + driver);
+        // Driver GPU: solo se pasa DM_VK_DRIVER con una carpeta de driver importado valida
+        // (files/drivers/custom con meta.json: Turnip en Adreno, PanVK en Mali). Con "Sistema"
+        // no se pasa nada y el host usa el driver del fabricante.
+        if ("custom".equals(driver)) {
+            String customDriver = prefs.getString(RupeeXSettingsActivity.PREF_CUSTOM_DRIVER_DIR, null);
+            if (customDriver != null) {
+                java.io.File drvDir = new java.io.File(customDriver);
+                if (drvDir.isDirectory() && new java.io.File(drvDir, "meta.json").isFile()) {
+                    envList.add("DM_VK_DRIVER=" + customDriver);
+                }
+            }
+        }
         if (keysPath != null && new File(keysPath).isFile()) {
             envList.add("DM_NX_KEYS=" + keysPath);
         }

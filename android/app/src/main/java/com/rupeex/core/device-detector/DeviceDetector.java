@@ -1,6 +1,7 @@
 package com.rupeex.core.device.detector;
 
 import android.content.Context;
+import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.hardware.display.DisplayManager;
 import android.os.Build;
@@ -10,6 +11,7 @@ import android.view.WindowManager;
 import com.rupeex.R;
 
 import java.io.BufferedReader;
+import java.io.File;
 import java.io.FileReader;
 import java.io.IOException;
 
@@ -40,6 +42,8 @@ public class DeviceDetector {
         /** Vulkan API del primer dispositivo &gt;= 1.3 (lo que el host exige para dibujar). */
         public final boolean vulkan13;
         public final boolean hasTurnipDriver;
+        /** Hay un driver importado valido (files/drivers/custom con meta.json: Turnip/PanVK). */
+        public final boolean hasCustomDriver;
         public final PerformanceTier tier;
         public final int screenWidth;
         public final int screenHeight;
@@ -49,7 +53,7 @@ public class DeviceDetector {
                           String cpuArchitecture, int cpuCores, int ramTotalMb,
                           int ramAvailableMb, int androidApiLevel, String vulkanVersion,
                           boolean vulkan13,
-                          boolean hasTurnipDriver, PerformanceTier tier,
+                          boolean hasTurnipDriver, boolean hasCustomDriver, PerformanceTier tier,
                           int screenWidth, int screenHeight, float screenDensity) {
             this.model = model;
             this.manufacturer = manufacturer;
@@ -62,6 +66,7 @@ public class DeviceDetector {
             this.vulkanVersion = vulkanVersion;
             this.vulkan13 = vulkan13;
             this.hasTurnipDriver = hasTurnipDriver;
+            this.hasCustomDriver = hasCustomDriver;
             this.tier = tier;
             this.screenWidth = screenWidth;
             this.screenHeight = screenHeight;
@@ -91,6 +96,7 @@ public class DeviceDetector {
         String vulkan = formatVulkanVersion(vulkanApi);
         boolean vulkan13 = vulkanApi >= VK_MAKE_VERSION_1_3;
         boolean turnip = hasTurnipDriver();
+        boolean customDriver = hasInstalledCustomDriver();
         PerformanceTier tier = classifyTier(gpu, cpuCores, ramTotal, ramAvail, turnip);
 
         DisplayMetrics metrics = new DisplayMetrics();
@@ -103,7 +109,7 @@ public class DeviceDetector {
 
         return new DeviceInfo(
                 model, manufacturer, gpu, cpuArch, cpuCores,
-                ramTotal, ramAvail, apiLevel, vulkan, vulkan13, turnip, tier,
+                ramTotal, ramAvail, apiLevel, vulkan, vulkan13, turnip, customDriver, tier,
                 metrics.widthPixels, metrics.heightPixels, metrics.density
         );
     }
@@ -235,6 +241,22 @@ public class DeviceDetector {
         // Turnip se identifica tÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â­picamente por "turnip" o "fd" en el renderer
         String renderer = detectGpu().toLowerCase();
         return renderer.contains("turnip") || renderer.contains("freedreno");
+    }
+
+    /**
+     * Driver importado por el usuario (Turnip/PanVK) instalado en files/drivers/custom.
+     * La sonda Vulkan mide el driver del sistema; este flag solo cambia el aviso del predictor.
+     */
+    private boolean hasInstalledCustomDriver() {
+        try {
+            SharedPreferences prefs = context.getSharedPreferences("rupeex_settings", Context.MODE_PRIVATE);
+            String dir = prefs.getString("custom_driver_dir", null);
+            if (dir == null) return false;
+            File f = new File(dir);
+            return f.isDirectory() && new File(f, "meta.json").isFile();
+        } catch (Throwable ignored) {
+            return false;
+        }
     }
 
     /**
