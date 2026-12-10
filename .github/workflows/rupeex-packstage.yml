@@ -1,5 +1,5 @@
 # RupeeX: builds the on-device packer stage (android/ondevice/) on a Linux runner and uploads it as the
-# `rupeex-packstage` artifact: stage/lib/*.so for the APK's jniLibs (arm64-v8a) and stage/assets/pack/
+# `rupeex-packstage` artifact: stage/jniLibs/arm64-v8a/*.so for the APK and stage/assets/pack/
 # (python.zip, tools.zip, version.txt). The app takes it with Gradle's -PnxPackStage=<stage dir> (or the
 # NX_PACK_STAGE environment); the stage is a build input, never committed. This is android/ondevice/build.sh
 # (a macOS zsh script) ported to bash: official CPython 3.14 Android build, Capstone and python-lz4 built with
@@ -118,10 +118,11 @@ jobs:
           # Assets: tools.zip, python.zip, version.txt (deterministic; the app unpacks them on first use).
           python3 android/ondevice/make_tools_zip.py --repo . --python-home "$STAGE/pythonhome" --out "$STAGE/assets/pack"
           rm -rf "$STAGE/pythonhome"
-          echo "== stage =="; ls -la "$STAGE/lib" "$STAGE/assets/pack"; du -sh "$STAGE"
-          for so in "$STAGE"/lib/*.so; do file "$so"; done
+          mkdir -p "$STAGE/jniLibs/arm64-v8a"; mv "$STAGE"/lib/*.so "$STAGE/jniLibs/arm64-v8a/"; rmdir "$STAGE/lib"
+          echo "== stage =="; ls -la "$STAGE/jniLibs/arm64-v8a" "$STAGE/assets/pack"; du -sh "$STAGE"
+          for so in "$STAGE"/jniLibs/arm64-v8a/*.so; do file "$so"; done
           # 16 KB page alignment on every library (Android 15+ requirement).
-          for so in "$STAGE"/lib/*.so; do echo "-- $so"; "$BIN/llvm-readelf" -l "$so" | grep -E 'LOAD' | head -2; done
+          for so in "$STAGE"/jniLibs/arm64-v8a/*.so; do echo "-- $so"; "$BIN/llvm-readelf" -l "$so" | grep -E 'LOAD' | head -2; done
       - uses: actions/upload-artifact@v4
         with:
           name: rupeex-packstage

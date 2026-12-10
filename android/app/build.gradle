@@ -2,12 +2,12 @@ plugins {
     id 'com.android.application'
 }
 
-// Etapa del generador en el telefono (workflow rupeex-packstage): lib/*.so para jniLibs y
+// Etapa del generador en el telefono (workflow rupeex-packstage): jniLibs/arm64-v8a/*.so y
 // assets/pack/{python.zip,tools.zip,version.txt}. Sin etapa la APK compila igual, pero
 // "Crear pack" avisara que esta version no trae el generador.
 def nxPackStage = findProperty('nxPackStage') ?: System.getenv('NX_PACK_STAGE')
-if (nxPackStage && !new File(nxPackStage.toString(), 'lib').isDirectory()) {
-    throw new GradleException("nxPackStage=${nxPackStage} no tiene lib/: descarga el artefacto rupeex-packstage y apunta a su carpeta stage")
+if (nxPackStage && !new File(nxPackStage.toString(), 'jniLibs/arm64-v8a').isDirectory()) {
+    throw new GradleException("nxPackStage=${nxPackStage} no tiene jniLibs/arm64-v8a/: descarga el artefacto rupeex-packstage y apunta a su carpeta stage")
 }
 
 // Cadena de la libreria de shaders que este arbol espera (dm/gfx/nvn/dmsh_chain_vk.h).
@@ -61,7 +61,7 @@ android {
     sourceSets {
         main {
             if (nxPackStage) {
-                jniLibs.srcDirs += ["${nxPackStage}/lib"]
+                jniLibs.srcDirs += ["${nxPackStage}/jniLibs"]
                 assets.srcDirs += ["${nxPackStage}/assets"]
             }
             java {
