@@ -2,6 +2,19 @@ plugins {
     id 'com.android.application'
 }
 
+// Etapa del generador en el telefono (workflow rupeex-packstage): lib/*.so para jniLibs y
+// assets/pack/{python.zip,tools.zip,version.txt}. Sin etapa la APK compila igual, pero
+// "Crear pack" avisara que esta version no trae el generador.
+def nxPackStage = findProperty('nxPackStage') ?: System.getenv('NX_PACK_STAGE')
+if (nxPackStage && !new File(nxPackStage.toString(), 'lib').isDirectory()) {
+    throw new GradleException("nxPackStage=${nxPackStage} no tiene lib/: descarga el artefacto rupeex-packstage y apunta a su carpeta stage")
+}
+
+// Cadena de la libreria de shaders que este arbol espera (dm/gfx/nvn/dmsh_chain_vk.h).
+def chainHeader = new File(projectDir, '../../dm/gfx/nvn/dmsh_chain_vk.h')
+def chainMatcher = chainHeader.text =~ /DMSH_VK_CHAIN "([0-9a-f]+)"/
+def nxVkChain = chainMatcher ? chainMatcher[0][1] : '67daf7a35f16'
+
 android {
     namespace 'com.rupeex'
     compileSdk 34
@@ -14,6 +27,12 @@ android {
         versionName "1.0.0"
 
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
+
+        buildConfigField 'String', 'NX_DMSH_VK_CHAIN', "\"${nxVkChain}\""
+    }
+
+    buildFeatures {
+        buildConfig true
     }
 
     buildTypes {
@@ -28,8 +47,23 @@ android {
         targetCompatibility JavaVersion.VERSION_1_8
     }
 
+    // Con la etapa del generador: sus .so extraidos (useLegacyPackaging) para que el enlazador
+    // encuentre libpython3.14.so como dependencia y ctypes cargue libdmsh_xlate.so por nombre,
+    // y sus assets pack/python.zip + pack/tools.zip (los desempaqueta PackNative la primera vez).
+    if (nxPackStage) {
+        packaging {
+            jniLibs {
+                useLegacyPackaging true
+            }
+        }
+    }
+
     sourceSets {
         main {
+            if (nxPackStage) {
+                jniLibs.srcDirs += ["${nxPackStage}/lib"]
+                assets.srcDirs += ["${nxPackStage}/assets"]
+            }
             java {
                 // Puente JNI con el host nativo (clase dev.nxnative.android.Native,
                 // necesaria para los simbolos Java_dev_nxnative_android_Native_*)

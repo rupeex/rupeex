@@ -331,8 +331,9 @@ public class GameActivity extends AppCompatActivity {
                         + "en el telefono (con tus prod.keys) y lo deja listo para jugar.");
             } else {
                 showStatus("Falta crear el pack de este juego.\n"
-                        + "Vuelve a la biblioteca y pulsa \"Crear pack\": se baja el kit "
-                        + "(perfil + shaders) y se arma el pack en el telefono.\nEl log queda en rupeex-host.log");
+                        + "Vuelve a la biblioteca y pulsa \"Crear pack\": se baja el perfil oficial "
+                        + "de RupeeX y se generan en este telefono los modulos y los shaders de tu copia."
+                        + "\nEl log queda en rupeex-host.log");
             }
             return;
         }

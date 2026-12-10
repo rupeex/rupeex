@@ -34,13 +34,12 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'
-      - uses: android-actions/setup-android@v3
-      - name: Install the NDK (27.2.12479018, the version the host is built with locally) and ninja
+      - name: Install ninja and fetch the NDK r27c (27.2.12479018, the version the host is built with locally)
         run: |
-          yes | sdkmanager --licenses > /dev/null || true
-          sdkmanager "ndk;27.2.12479018"
-          sudo apt-get update -qq && sudo apt-get install -y -qq ninja-build
-          echo "NDK=$ANDROID_SDK_ROOT/ndk/27.2.12479018" >> "$GITHUB_ENV"
+          sudo apt-get update -qq && sudo apt-get install -y -qq ninja-build unzip
+          curl -sSfL -o "$RUNNER_TEMP/android-ndk-r27c-linux.zip" https://dl.google.com/android/repository/android-ndk-r27c-linux.zip
+          unzip -q "$RUNNER_TEMP/android-ndk-r27c-linux.zip" -d "$RUNNER_TEMP"
+          echo "NDK=$RUNNER_TEMP/android-ndk-r27c" >> "$GITHUB_ENV"
       - name: Build the stage (Python, Capstone, lz4, libnxpack, helpers, translator, SPIRV-Tools)
         run: |
           set -euo pipefail

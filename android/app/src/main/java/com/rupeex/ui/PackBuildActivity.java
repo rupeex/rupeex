@@ -52,6 +52,7 @@ public class PackBuildActivity extends AppCompatActivity {
     private volatile double stageEndPct;
     private volatile long stageStartMs;
     private volatile long lastUiMs;
+    private volatile String curGenStage = "";
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -106,6 +107,7 @@ public class PackBuildActivity extends AppCompatActivity {
         btnCancel.setOnClickListener(v -> {
             cancelled = true;
             PackBuilder.cancel(true);
+            PackBuilder.cancelGenerate();
             setStep("Cancelando...", 0, -1);
         });
         root.addView(btnCancel);
@@ -246,7 +248,7 @@ public class PackBuildActivity extends AppCompatActivity {
                 return;
             }
 
-            beginStage(0, 8, "Leyendo tus claves...");
+            beginStage(0, 3, "Leyendo tus claves...");
             int kr = PackBuilder.loadKeys(keys);
             if (kr != 0) {
                 fail("Tus prod.keys no se pudieron leer.\n" + PackBuilder.lastError());
@@ -300,7 +302,7 @@ public class PackBuildActivity extends AppCompatActivity {
             }
 
             if (isGameFile) {
-                beginStage(8, 88, "Extrayendo tu copia con el importador RupeeX... "
+                beginStage(3, 38, "Extrayendo tu copia con el importador RupeeX... "
                         + "(no cierres la app)");
                 int wr = PackBuilder.extractDump(source, packDir, stepUi);
                 if (wr != 0) {
@@ -313,7 +315,7 @@ public class PackBuildActivity extends AppCompatActivity {
             // Perfil oficial de RupeeX: si ya esta en la carpeta se usa; si
             // no, se descarga firmado del servidor propio y se verifica.
             File effectivePackDir = isGameFile ? packDir : source;
-            beginStage(88, 97, "Buscando el perfil oficial de RupeeX...");
+            beginStage(38, 43, "Buscando el perfil oficial de RupeeX...");
             try {
                 PackBuilder.ensureKit(effectivePackDir, titleId, stepUi);
             } catch (Exception e) {
@@ -321,6 +323,34 @@ public class PackBuildActivity extends AppCompatActivity {
                 return;
             }
             if (cancelled) { fail("Creacion cancelada."); return; }
+
+            // Todo lo demas se genera aqui, en el telefono, desde tu copia:
+            // modulos reescritos + libreria de shaders + pack final (reanudable).
+            beginStage(43, 55, "Preparando tu juego en este telefono... (no cierres la app)");
+            int gr = PackBuilder.generatePack(this, effectivePackDir, titleId, selector,
+                    (stage, label, done, total) -> {
+                        if (cancelled) {
+                            PackBuilder.cancelGenerate();
+                            throw new RuntimeException("cancelled");
+                        }
+                        if (!stage.equals(curGenStage)) {
+                            curGenStage = stage;
+                            switch (stage) {
+                                case "rewrite": beginStage(43, 55, label); break;
+                                case "split": beginStage(55, 68, label); break;
+                                case "shaders": beginStage(68, 95, label); break;
+                                default: beginStage(95, 100, label); break;
+                            }
+                        }
+                        setStep(label, done, total);
+                    });
+            if (cancelled) { fail("Creacion cancelada."); return; }
+            if (gr != 0) {
+                fail("Tu juego ya esta extraido y tu perfil descargado, pero falta terminar "
+                        + "de prepararlo en este telefono.\n" + PackBuilder.lastError()
+                        + "\n\nVuelve a pulsar Crear pack: continua donde quedo, sin reextraer.");
+                return;
+            }
 
             // Registro del pack (selector del romfs para jugarlo luego)
             try (FileOutputStream fos = new FileOutputStream(new File(effectivePackDir, "rupeex-pack.txt"))) {
@@ -339,9 +369,9 @@ public class PackBuildActivity extends AppCompatActivity {
             final File readyPackDir = effectivePackDir;
             final boolean canDelete = sourceFile != null && sourceFile.isFile();
             runOnUiThread(() -> {
-                tvStep.setText("Pack listo: " + readyName + "\n" + readyPackDir.getAbsolutePath()
-                        + "\n\nNota: todavia falta la libreria de shaders de este juego "
-                        + "(se genera con la herramienta RupeeX de PC); sin ella el juego no dibuja.");
+                tvStep.setText("Pack listo para jugar: " + readyName + "\n" + readyPackDir.getAbsolutePath()
+                        + "\n\nModulos y shaders generados en este telefono desde tu copia; "
+                        + "no se descargo nada derivado de tu juego.");
                 tvPercent.setText("100%");
                 tvEta.setText("Listo para jugar");
                 progress.setIndeterminate(false);

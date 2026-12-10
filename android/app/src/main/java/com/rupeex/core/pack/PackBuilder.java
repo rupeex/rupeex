@@ -1,5 +1,7 @@
 package com.rupeex.core.pack;
 
+import android.content.Context;
+
 import java.io.File;
 import java.util.List;
 import java.util.Locale;
@@ -21,8 +23,10 @@ import com.rupeex.core.importer.RupeeXImporter;
  *    ni nada derivado de tu copia; el pack se crea en el telefono desde
  *    tu NSP/XCI.
  *
- * Con el dump extraido y el perfil en su sitio, el pack queda listo
- * para el host generico (DM_PROFILE_PATH + DM_ROMFS).
+ * 3. Genera el resto del pack dentro del telefono ({@link OnDevicePacker}):
+ *    modulos reescritos, paquete de shaders y libreria SPIR-V desde tu copia,
+ *    con las herramientas propias empacadas en la APK. Nada derivado de tu
+ *    juego se descarga ni sale del telefono.
  */
 public final class PackBuilder {
 
@@ -130,6 +134,28 @@ public final class PackBuilder {
                     + titleId);
         }
         step.onStep("Perfil descargado y verificado", 1, 1);
+    }
+
+    /** Aviso por sub-etapa del generador en el telefono (rewrite/split/shaders/pack). */
+    public interface GenStep {
+        void stage(String stage, String label, long done, long total);
+    }
+
+    /**
+     * Genera en el telefono modulos reescritos + libreria de shaders + pack final
+     * desde el dump ya extraido y el perfil ya instalado. Reanudable: lo ya hecho
+     * se salta. 0 = bien (detalle del fallo en lastError()).
+     */
+    public static int generatePack(Context ctx, File packDir, String titleId, String selector, GenStep gs) {
+        int rc = OnDevicePacker.generate(ctx, packDir, titleId, selector,
+                (stage, label, done, total) -> gs.stage(stage, label, done, total));
+        if (rc != 0) lastError = OnDevicePacker.lastError();
+        return rc;
+    }
+
+    /** Pide parar el generador en curso (lo que este corriendo en el telefono). */
+    public static void cancelGenerate() {
+        OnDevicePacker.cancel();
     }
 
     public static int firmwareFonts(String firmwareDir, String outDir) {
