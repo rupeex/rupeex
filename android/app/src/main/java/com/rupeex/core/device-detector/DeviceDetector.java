@@ -215,8 +215,9 @@ public class DeviceDetector {
         if (api != 0) return api;
         PackageManager pm = context.getPackageManager();
         try {
-            if (pm.hasSystemFeature(PackageManager.FEATURE_VULKAN_LEVEL_1_3)) return VK_MAKE_VERSION_1_3;
-            if (pm.hasSystemFeature(PackageManager.FEATURE_VULKAN_LEVEL_1_2)) return (1 << 22) | (2 << 12);
+            // FEATURE_VULKAN_LEVEL_1_3 es de API 35: el nombre literal con version es el respaldo.
+            if (pm.hasSystemFeature("android.hardware.vulkan.level", VK_MAKE_VERSION_1_3)) return VK_MAKE_VERSION_1_3;
+            if (pm.hasSystemFeature("android.hardware.vulkan.level", (1 << 22) | (2 << 12))) return (1 << 22) | (2 << 12);
         } catch (Throwable ignored) {
         }
         if (pm.hasSystemFeature(PackageManager.FEATURE_VULKAN_HARDWARE_VERSION)) return (1 << 22) | (1 << 12);
