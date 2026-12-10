@@ -15,6 +15,10 @@ def chainHeader = new File(projectDir, '../../dm/gfx/nvn/dmsh_chain_vk.h')
 def chainMatcher = chainHeader.text =~ /DMSH_VK_CHAIN "([0-9a-f]+)"/
 def nxVkChain = chainMatcher ? chainMatcher[0][1] : '67daf7a35f16'
 
+// Firma de release SOLO por propiedades de linea de comandos (sin secretos ni rutas locales en el repo):
+// -PreleaseStoreFile=... -PreleaseStorePassword=... -PreleaseKeyAlias=... -PreleaseKeyPassword=...
+def relStoreFile = findProperty('releaseStoreFile')
+
 android {
     namespace 'com.rupeex'
     compileSdk 34
@@ -35,10 +39,22 @@ android {
         buildConfig true
     }
 
+    if (relStoreFile) {
+        signingConfigs {
+            release {
+                storeFile file(relStoreFile.toString())
+                storePassword findProperty('releaseStorePassword')?.toString()
+                keyAlias findProperty('releaseKeyAlias')?.toString()
+                keyPassword findProperty('releaseKeyPassword')?.toString()
+            }
+        }
+    }
+
     buildTypes {
         release {
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+            if (relStoreFile) signingConfig signingConfigs.getByName('release')
         }
     }
 
