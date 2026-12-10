@@ -118,7 +118,12 @@ public final class OnDevicePacker {
                     + ". Vuelve a crear el pack desde tu NSP/XCI.");
         }
 
-        File work = new File(ctx.getFilesDir(), "work/" + titleId);
+        // El trabajo (paquete de shaders incluido) va junto al pack si el pack vive en el
+        // almacenamiento del juego (hay mucho mas espacio que en la interna).
+        File extFiles = ctx.getExternalFilesDir(null);
+        File workBase = (extFiles != null && packDir.getPath().startsWith(extFiles.getPath()))
+                ? new File(extFiles, "work") : new File(ctx.getFilesDir(), "work");
+        File work = new File(workBase, titleId);
         File splitDir = new File(work, "split");
         File splitDone = new File(work, "split.done");
         File libDir = new File(work, "lib");
@@ -154,7 +159,8 @@ public final class OnDevicePacker {
         }
 
         // 2) Paquete de shaders (split), dirigido por el perfil y reanudable por archivo.
-        if (!(splitDone.isFile() && new File(splitDir, "shader_map.tsv").isFile())) {
+        if (!(splitDone.isFile() && new File(splitDir, "shader_map.tsv").isFile()
+                && new File(splitDir, "pkg").isDirectory())) {
             splitDone.delete();
             Map<String, String> env = new LinkedHashMap<>(baseEnv);
             env.put("J", "1");                 // en este proceso: la app no puede lanzar subprocesos

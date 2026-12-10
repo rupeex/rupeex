@@ -117,6 +117,16 @@ final class PackNative {
         }
         if (!loaded) {
             System.loadLibrary("nxpack");   // su dependencia libpython3.14.so viene en la misma APK
+            // Precargar las herramientas nativas por su soname: asi el ctypes de Python las encuentra
+            // siempre por nombre (libdmsh_xlate.so, libSPIRV-Tools-shared.so, helpers) sin rutas.
+            for (String lib : new String[]{"dmsh_xlate", "SPIRV-Tools-shared", "zbicdec", "cra",
+                    "dmsh_spvn", "dmsh_rwspin", "unoodle"}) {
+                try {
+                    System.loadLibrary(lib);
+                } catch (Throwable e) {
+                    Log.w(TAG, "no se pudo precargar lib" + lib + ".so: " + e);
+                }
+            }
             loaded = true;
         }
         int rc = init0(new File(dir, "python").getPath());
