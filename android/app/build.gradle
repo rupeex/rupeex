@@ -1,0 +1,51 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'com.rupeex'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId "com.rupeex"
+        minSdk 26
+        targetSdk 34
+        versionCode 1
+        versionName "1.0.0"
+
+        testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_1_8
+        targetCompatibility JavaVersion.VERSION_1_8
+    }
+
+    sourceSets {
+        main {
+            java {
+                // Puente JNI con el host nativo (clase dev.nxnative.android.Native,
+                // necesaria para los simbolos Java_dev_nxnative_android_Native_*)
+                srcDirs += ['src/main/jni-bridge']
+                // El importador de RupeeX es Java puro (com.rupeex.core.importer);
+                // no se compila ni se empaqueta ningun importador nativo ajeno.
+                // Excluir el resto del codigo del launcher original (requiere dependencias externas)
+                exclude 'dev/**'
+            }
+        }
+    }
+}
+
+dependencies {
+    implementation 'androidx.appcompat:appcompat:1.6.1'
+    implementation 'com.google.android.material:material:1.11.0'
+    implementation 'androidx.constraintlayout:constraintlayout:2.1.4'
+    implementation 'androidx.recyclerview:recyclerview:1.3.2'
+}

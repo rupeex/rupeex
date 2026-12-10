@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">RupeeX</string>
+    <string name="rupeex_tagline">Más fluido. Menos latencia. Gráficos bajo control.</string>
+    
+    <!-- Menú -->
+    <string name="action_settings">Ajustes</string>
+    <string name="action_donate">Donar (PayPal)</string>
+    
+    <!-- Pantalla principal -->
+    <string name="library_title">Tu biblioteca de juegos</string>
+    <string name="device_detecting">Detectando dispositivo...</string>
+    
+    <!-- Rendimiento -->
+    <string name="perf_good">Correrá bien</string>
+    <string name="perf_fair">Regular</string>
+    <string name="perf_struggle">Difícil</string>
+    
+    <!-- Gráficos -->
+    <string name="graphics_low">Bajo</string>
+    <string name="graphics_medium">Medio</string>
+    <string name="graphics_high">Alto</string>
+    
+    <!-- Donaciones -->
+    <string name="donate_title">Apoya a RupeeX</string>
+    <string name="donate_subtitle">RupeeX es y será siempre gratuito</string>
+    <string name="donate_message">¿Te gusta RupeeX? Ayúdanos con una donación vía PayPal para seguir mejorando el rendimiento, reduciendo la latencia y añadiendo soporte para más juegos.</string>
+    <string name="donate_paypal">Donar con PayPal</string>
+    <string name="donate_optional">La donación es totalmente opcional. RupeeX sigue siendo gratis para todos.</string>
+    
+    <!-- Ajustes -->
+    <string name="settings_title">Ajustes de RupeeX</string>
+    <string name="settings_graphics">Gráficos</string>
+    <string name="settings_performance">Rendimiento</string>
+    <string name="settings_about">Acerca de</string>
+</resources>

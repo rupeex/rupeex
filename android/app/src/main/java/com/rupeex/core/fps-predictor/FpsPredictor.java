@@ -1,0 +1,135 @@
+package com.rupeex.core.fps.predictor;
+
+import com.rupeex.core.device.detector.DeviceDetector;
+import com.rupeex.core.graphics.tiers.GraphicsTier;
+import com.rupeex.R;
+
+/**
+ * Predice si un juego correra bien, regular o difícil en el dispositivo actual.
+ * RupeeX muestra este indicador junto a cada juego en la biblioteca.
+ */
+public class FpsPredictor {
+
+    /** Resultado de la predicción de rendimiento para un juego */
+    public static final class Prediction {
+        public final String gameTitle;
+        public final String titleId;
+        public final GraphicsTier recommendedTier;
+        public final PerformanceLevel level;
+        public final int estimatedMinFps;
+        public final int estimatedMaxFps;
+        public String description;
+        /** Ruta real en disco del juego escaneado (null en juegos de ejemplo). */
+        public String gamePath;
+
+        public Prediction(String gameTitle, String titleId, GraphicsTier recommendedTier,
+                          PerformanceLevel level, int estimatedMinFps, int estimatedMaxFps,
+                          String description) {
+            this.gameTitle = gameTitle;
+            this.titleId = titleId;
+            this.recommendedTier = recommendedTier;
+            this.level = level;
+            this.estimatedMinFps = estimatedMinFps;
+            this.estimatedMaxFps = estimatedMaxFps;
+            this.description = description;
+        }
+    }
+
+    /** Nivel de rendimiento predicho */
+    public enum PerformanceLevel {
+        WILL_RUN_WELL,      // Correra bien (30-60 FPS estables)
+        WILL_RUN_FAIR,      // Regular (FPS variables, 20-30)
+        MAY_STRUGGLE        // Difícil (<20 FPS o puede no correr)
+    }
+
+    private final DeviceDetector.DeviceInfo deviceInfo;
+
+    public FpsPredictor(DeviceDetector.DeviceInfo deviceInfo) {
+        this.deviceInfo = deviceInfo;
+    }
+
+    /**
+     * Predice el rendimiento de un juego basado en sus requisitos y el dispositivo.
+     * Los requisitos del juego vienen del perfil (dm/games/<id>/game.tsv o similar).
+     */
+    public Prediction predict(String gameTitle, String titleId,
+                              int gameMinCpuCores, int gameMinRamMb,
+                              boolean gameIsDemanding) {
+
+        GraphicsTier recommended = GraphicsTier.forDevice(deviceInfo.tier);
+
+        // Ajustar tier según requerimientos del juego
+        if (gameIsDemanding && deviceInfo.tier == DeviceDetector.PerformanceTier.LOW) {
+            recommended = GraphicsTier.LOW;
+        }
+
+        PerformanceLevel level;
+        int minFps, maxFps;
+        String description;
+
+        // Lógica de predicción basada en el tier del dispositivo y requisitos del juego
+        if (deviceInfo.tier == DeviceDetector.PerformanceTier.HIGH) {
+            if (gameIsDemanding) {
+                level = PerformanceLevel.WILL_RUN_WELL;
+                minFps = 45;
+                maxFps = 60;
+                description = "Correra bien en graficos ALTO (60 FPS objetivo)";
+            } else {
+                level = PerformanceLevel.WILL_RUN_WELL;
+                minFps = 55;
+                maxFps = 60;
+                description = "Correra muy bien en graficos ALTO (60 FPS estables)";
+            }
+        } else if (deviceInfo.tier == DeviceDetector.PerformanceTier.MEDIUM) {
+            if (gameIsDemanding) {
+                level = PerformanceLevel.WILL_RUN_FAIR;
+                minFps = 25;
+                maxFps = 40;
+                description = "Regular en graficos MEDIO (30 FPS objetivo)";
+            } else {
+                level = PerformanceLevel.WILL_RUN_WELL;
+                minFps = 35;
+                maxFps = 55;
+                description = "Correra bien en graficos MEDIO (45-60 FPS)";
+            }
+        } else { // LOW
+            if (gameIsDemanding) {
+                level = PerformanceLevel.MAY_STRUGGLE;
+                minFps = 15;
+                maxFps = 25;
+                description = "Dificil - Graficos BAJO obligatorio (20-30 FPS)";
+            } else {
+                level = PerformanceLevel.WILL_RUN_FAIR;
+                minFps = 25;
+                maxFps = 40;
+                description = "Regular en graficos BAJO (30 FPS objetivo)";
+            }
+        }
+
+        return new Prediction(gameTitle, titleId, recommended, level, minFps, maxFps, description);
+    }
+
+    /**
+     * Devuelve un indicador de texto para el nivel de rendimiento.
+     */
+    public static String getIndicator(PerformanceLevel level) {
+        switch (level) {
+            case WILL_RUN_WELL:  return "[OK] Correra bien";
+            case WILL_RUN_FAIR:  return "[!] Regular";
+            case MAY_STRUGGLE:   return "[X] Dificil";
+            default:             return "[?] Desconocido";
+        }
+    }
+
+    /**
+     * Devuelve el color asociado al nivel de rendimiento (para la UI).
+     */
+    public static int getColor(PerformanceLevel level) {
+        switch (level) {
+            case WILL_RUN_WELL:  return 0xFF00A651; // Verde Switch
+            case WILL_RUN_FAIR:  return 0xFFFFB300; // Amarillo
+            case MAY_STRUGGLE:   return 0xFFE60012; // Rojo
+            default:             return 0xFF9E9E9E; // Gris
+        }
+    }
+}

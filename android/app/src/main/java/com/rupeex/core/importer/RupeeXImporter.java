@@ -1,0 +1,853 @@
+package com.rupeex.core.importer;
+
+import java.io.BufferedInputStream;
+import java.io.BufferedOutputStream;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.io.RandomAccessFile;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.zip.Inflater;
+
+/**
+ * Importador propio de RupeeX: lee la copia local del usuario (NSP/XCI/NCA)
+ * con sus prod.keys y la extrae a carpeta de dump
+ * ({@code base/exefs} + {@code base/romfs}, y {@code updates/update} si el
+ * contenedor trae actualizacion), que es lo que el resto de RupeeX consume.
+ *
+ * Implementacion Java pura sobre los formatos publicos de Switch
+ * (PFS0/HFS0, cabecera NCA con XTS, secciones, PFS0 de ExeFS y arbol RomFS).
+ * Sin bibliotecas nativas de terceros y sin descargas: todo sale del
+ * archivo que el usuario eligio y de sus propias claves.
+ *
+ * No soporta (todavia) NSZ/XCZ comprimidos ni RomFS parcheados BKTR de
+ * actualizaciones: en esos casos falla con un mensaje claro.
+ */
+public final class RupeeXImporter {
+
+    public interface Progress {
+        void on(String label, long done, long total);
+    }
+
+    public static final class ImportException extends Exception {
+        public ImportException(String msg) { super(msg); }
+    }
+
+    /** Cancelacion pedida desde la UI (hilo de fondo lo revisa en cada paso). */
+    public static volatile boolean cancelled = false;
+
+    private static final int FS_ROMFS = 0;
+    private static final int FS_PFS0 = 1;
+    private static final int CT_PROGRAM = 0;
+    private static final int CT_CONTROL = 2;
+
+    // --------------------------------------------------------------- claves
+
+    public static final class Keys {
+        byte[] headerKey;
+        final byte[][][] kaek = new byte[3][32][];
+        final byte[][] titlekek = new byte[32][];
+        final Map<String, byte[]> titleKeys = new HashMap<>();   // rights id (hex) -> clave
+
+        public static Keys load(File prodKeys) throws ImportException {
+            Keys ks = new Keys();
+            byte[][] master = new byte[32][];
+            byte[][] src = new byte[6][];
+            try (BufferedReaderShim in = new BufferedReaderShim(prodKeys)) {
+                String line;
+                while ((line = in.readLine()) != null) {
+                    int eq = line.indexOf('=');
+                    if (eq < 0) continue;
+                    String k = line.substring(0, eq).trim();
+                    String v = line.substring(eq + 1).trim();
+                    String[] areas = {"key_area_key_application_", "key_area_key_ocean_", "key_area_key_system_"};
+                    if (k.equals("header_key")) {
+                        byte[] b = hex(v, 64);
+                        if (b != null) ks.headerKey = b;
+                        continue;
+                    }
+                    boolean handled = false;
+                    for (int i = 0; i < 3; i++) {
+                        if (k.startsWith(areas[i]) && k.length() == areas[i].length() + 2) {
+                            int g = parseGen(k.substring(areas[i].length()));
+                            byte[] b = hex(v, 32);
+                            if (g >= 0 && b != null) ks.kaek[i][g] = b;
+                            handled = true;
+                        }
+                    }
+                    if (handled) continue;
+                    if (k.startsWith("titlekek_") && k.length() == 11) {
+                        int g = parseGen(k.substring(9));
+                        byte[] b = hex(v, 32);
+                        if (g >= 0 && b != null) ks.titlekek[g] = b;
+                    } else if (k.startsWith("master_key_") && k.length() == 13) {
+                        int g = parseGen(k.substring(11));
+                        byte[] b = hex(v, 32);
+                        if (g >= 0 && b != null) master[g] = b;
+                    } else {
+                        String[] names = {"key_area_key_application_source", "key_area_key_ocean_source",
+                                "key_area_key_system_source", "aes_kek_generation_source",
+                                "aes_key_generation_source", "titlekek_source"};
+                        for (int i = 0; i < 6; i++) {
+                            if (k.equals(names[i])) {
+                                byte[] b = hex(v, 32);
+                                if (b != null) src[i] = b;
+                            }
+                        }
+                    }
+                }
+            } catch (IOException e) {
+                throw new ImportException("No se pudo leer prod.keys: " + e.getMessage());
+            }
+            // Derivar lo que falte desde master_key, como hacen las herramientas publicas.
+            for (int g = 0; g < 32; g++) {
+                if (master[g] == null) continue;
+                RupeeXAes m = new RupeeXAes(master[g]);
+                if (ks.titlekek[g] == null && src[5] != null) ks.titlekek[g] = m.decryptBlock(src[5]);
+                if (src[3] == null || src[4] == null) continue;
+                RupeeXAes ka = new RupeeXAes(m.decryptBlock(src[3]));
+                for (int i = 0; i < 3; i++) {
+                    if (ks.kaek[i][g] != null || src[i] == null) continue;
+                    RupeeXAes ksk = new RupeeXAes(ka.decryptBlock(src[i]));
+                    ks.kaek[i][g] = ksk.decryptBlock(src[4]);
+                }
+            }
+            // title.keys junto a prod.keys (rights id = clave)
+            File dir = prodKeys.getParentFile();
+            if (dir != null) {
+                File tk = new File(dir, "title.keys");
+                if (tk.isFile()) {
+                    try (BufferedReaderShim in = new BufferedReaderShim(tk)) {
+                        String line;
+                        while ((line = in.readLine()) != null) {
+                            int eq = line.indexOf('=');
+                            if (eq < 0) continue;
+                            byte[] rights = hex(line.substring(0, eq).trim(), 32);
+                            byte[] key = hex(line.substring(eq + 1).trim(), 32);
+                            if (rights != null && key != null) ks.titleKeys.put(hexOf(rights), key);
+                        }
+                    } catch (IOException ignored) {}
+                }
+            }
+            if (ks.headerKey == null) throw new ImportException("prod.keys no trae header_key");
+            if (ks.kaek[0][0] == null) throw new ImportException("prod.keys no trae key_area_key_application_00");
+            return ks;
+        }
+
+        private static int parseGen(String s) {
+            try { return Integer.parseInt(s, 16); } catch (NumberFormatException e) { return -1; }
+        }
+    }
+
+    /** Lector de lineas minimo (evita depender de lectores con buffering distinto en Android). */
+    private static final class BufferedReaderShim implements java.io.Closeable {
+        private final InputStream in;
+        BufferedReaderShim(File f) throws IOException { this.in = new BufferedInputStream(new FileInputStream(f)); }
+        String readLine() throws IOException {
+            StringBuilder sb = null;
+            int c;
+            while ((c = in.read()) >= 0) {
+                if (c == '\n') break;
+                if (c == '\r') continue;
+                if (sb == null) sb = new StringBuilder();
+                sb.append((char) c);
+            }
+            if (c < 0 && sb == null) return null;
+            return sb == null ? "" : sb.toString();
+        }
+        @Override public void close() throws IOException { in.close(); }
+    }
+
+    // ------------------------------------------------------------ resultados
+
+    public static final class Title {
+        public String titleId = "";
+        public String appId = "";
+        public int kind;             // 0 base, 1 update, 2 dlc
+        public String name = "";
+        public String publisher = "";
+    }
+
+    public static final class ExtractResult {
+        public String titleId = "";
+        public String name = "";
+        public boolean baseDone;
+        public boolean updateDone;
+        public String warning = "";
+    }
+
+    private final Keys keys;
+
+    public RupeeXImporter(Keys keys) { this.keys = keys; }
+
+    // ------------------------------------------------------------- contenedor
+
+    private static final class Entry {
+        final String name; final long off; final long size;
+        Entry(String n, long o, long s) { name = n; off = o; size = s; }
+    }
+
+    private static final class Container {
+        RandomAccessFile raf;
+        final List<Entry> entries = new ArrayList<>();
+        final Map<String, byte[]> tickets = new HashMap<>();   // rights hex -> clave del ticket comun
+    }
+
+    private Container openContainer(File file) throws ImportException {
+        Container c = new Container();
+        try {
+            c.raf = new RandomAccessFile(file, "r");
+            long len = c.raf.length();
+            if (len < 0x400) throw new ImportException(file.getName() + ": archivo demasiado chico");
+            byte[] h = new byte[0x400];
+            readAt(c.raf, h, 0);
+            if (startsWith(h, 0, "PFS0")) {
+                readFs0(c, 0, false);
+            } else if (regionEquals(h, 0x100, "HEAD")) {
+                long rootOff = u64(h, 0x130);
+                List<Entry> root = new ArrayList<>();
+                readFs0Into(c.raf, rootOff, true, root);
+                Entry secure = null;
+                for (Entry e : root) if (e.name.equals("secure")) secure = e;
+                if (secure != null) {
+                    readFs0(c, secure.off, true);
+                } else {
+                    for (Entry e : root) if (!e.name.equals("update")) readFs0(c, e.off, true);
+                }
+            } else if (isNcaFile(c.raf)) {
+                c.entries.add(new Entry(file.getName(), 0, len));
+            } else {
+                throw new ImportException(file.getName() + ": no es NSP, XCI ni NCA (revisa tus prod.keys)");
+            }
+            loadTickets(c);
+            return c;
+        } catch (ImportException e) {
+            closeQuietly(c);
+            throw e;
+        } catch (IOException e) {
+            closeQuietly(c);
+            throw new ImportException("No se pudo leer " + file.getName() + ": " + e.getMessage());
+        }
+    }
+
+    private static void closeQuietly(Container c) {
+        try { if (c.raf != null) c.raf.close(); } catch (IOException ignored) {}
+    }
+
+    private boolean isNcaFile(RandomAccessFile raf) throws IOException {
+        if (keys.headerKey == null || raf.length() < 0x400) return false;
+        byte[] hdr = new byte[0x400];
+        raf.seek(0);
+        raf.readFully(hdr);
+        RupeeXAes.xtsDecrypt(new RupeeXAes(slice(keys.headerKey, 0, 16)),
+                new RupeeXAes(slice(keys.headerKey, 16, 16)), 0, 0x200, hdr, 0, 0x400);
+        return regionEquals(hdr, 0x200, "NCA3") || regionEquals(hdr, 0x200, "NCA2");
+    }
+
+    private void readFs0(Container c, long off, boolean hfs) throws IOException, ImportException {
+        readFs0Into(c.raf, off, hfs, c.entries);
+    }
+
+    private void readFs0Into(RandomAccessFile raf, long off, boolean hfs, List<Entry> dest)
+            throws IOException, ImportException {
+        byte[] h = new byte[0x10];
+        readAt(raf, h, 0, off, 0x10);
+        if (!regionEquals(h, 0, hfs ? "HFS0" : "PFS0"))
+            throw new ImportException("Sin cabecera " + (hfs ? "HFS0" : "PFS0") + " en el offset " + off);
+        long n = u32(h, 4), ss = u32(h, 8);
+        int es = hfs ? 0x40 : 0x18;
+        if (n > 100000 || ss > (64L << 20)) throw new ImportException("Cabecera de contenedor invalida");
+        byte[] tab = new byte[(int) (es * n + ss)];
+        readAt(raf, tab, off + 0x10);
+        long data = off + 0x10 + es * n + ss;
+        for (long i = 0; i < n; i++) {
+            byte[] e = slice(tab, (int) (es * i), es);
+            long nameOff = u32(e, 0x10);
+            if (nameOff >= ss) throw new ImportException("Nombre de entrada fuera de rango en el contenedor");
+            String name = readCString(tab, (int) (es * n + nameOff), (int) ss - (int) nameOff);
+            dest.add(new Entry(name, data + u64(e, 0), u64(e, 8)));
+        }
+    }
+
+    private void loadTickets(Container c) throws IOException {
+        int[][] bodyBySig = {{0x10000, 0x240}, {0x10004, 0x140}, {0x10005, 0x80},
+                {0x10001, 0x140}, {0x10002, 0x80}, {0x10003, 0x60}};
+        for (Entry e : c.entries) {
+            if (!e.name.toLowerCase(Locale.ROOT).endsWith(".tik") || e.size < 0x2C0 || e.size > 0x4000) continue;
+            byte[] t = new byte[(int) e.size];
+            readAt(c.raf, t, e.off);
+            int sig = (int) u32(t, 0);
+            int body = 0x140;
+            for (int[] p : bodyBySig) if (sig == p[0]) body = p[1];
+            if (body + 0x170 <= e.size && t[body + 0x141] == 0) {
+                byte[] key = slice(t, body + 0x40, 16);
+                byte[] rights = slice(t, body + 0x160, 16);
+                c.tickets.put(hexOf(rights), key);
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------- NCA
+
+    private static final class Section {
+        int index;
+        long off;          // desplazamiento dentro del NCA (sectores * 0x200)
+        long size;
+        int fsType;
+        int cryptType;     // 1 ninguno, 3 CTR, 4 BKTR parche
+        byte[] ctr8 = new byte[8];
+        long dataOff;      // nivel de datos (ExeFS/RomFS) dentro de la seccion
+        boolean sparse;
+        boolean compressed;
+    }
+
+    private static final class Nca {
+        RandomAccessFile raf;
+        Entry entry;
+        long baseOff;
+        long size;
+        int contentType;
+        long titleId;
+        boolean keyOk;
+        String keyWhy = "";
+        RupeeXAes aesKey;
+        final Section[] sections = new Section[4];
+
+        Section findSection(int fsType) {
+            for (Section s : sections) if (s != null && s.fsType == fsType) return s;
+            return null;
+        }
+
+        void readSection(Section s, long logicalOff, byte[] buf, int bufOff, int len)
+                throws IOException, ImportException {
+            if (s.sparse) throw new ImportException(entry.name + ": seccion sparse no soportada por el importador RupeeX");
+            if (s.compressed) throw new ImportException(entry.name + ": seccion comprimida (NSZ/XCZ) no soportada todavia");
+            if (logicalOff > s.size || len > s.size - logicalOff)
+                throw new ImportException(entry.name + ": lectura fuera de la seccion " + s.index);
+            if (s.cryptType == 1) {
+                readAt(raf, buf, bufOff, baseOff + s.off + logicalOff, len);
+            } else if (s.cryptType == 3) {
+                if (!keyOk) throw new ImportException(entry.name + ": " + keyWhy);
+                readAt(raf, buf, bufOff, baseOff + s.off + logicalOff, len);
+                aesKey.ctrCrypt(s.ctr8, s.off + logicalOff, buf, bufOff, len);
+            } else {
+                throw new ImportException(entry.name + ": cifrado de seccion " + s.cryptType
+                        + " no soportado (RomFS parcheado BKTR: usa el de la base o el pack de PC)");
+            }
+        }
+
+        byte[] readSectionWhole(Section s, long logicalOff, int len) throws IOException, ImportException {
+            byte[] b = new byte[len];
+            readSection(s, logicalOff, b, 0, len);
+            return b;
+        }
+    }
+
+    private Nca openNca(Container c, Entry e) throws ImportException {
+        Nca n = new Nca();
+        n.raf = c.raf;
+        n.entry = e;
+        n.baseOff = e.off;
+        n.size = e.size;
+        try {
+            if (n.size < 0xC00) throw new ImportException(e.name + ": NCA demasiado chico");
+            byte[] hdr = new byte[0xC00];
+            readAt(c.raf, hdr, 0, e.off, 0xC00);
+            RupeeXAes k1 = new RupeeXAes(slice(keys.headerKey, 0, 16));
+            byte[] hk2 = slice(keys.headerKey, 16, 16);
+            RupeeXAes k2 = new RupeeXAes(hk2);
+            RupeeXAes.xtsDecrypt(k1, k2, 0, 0x200, hdr, 0, 0x400);
+            boolean nca3 = regionEquals(hdr, 0x200, "NCA3");
+            if (nca3) {
+                RupeeXAes.xtsDecrypt(k1, k2, 2, 0x200, hdr, 0x400, 0x800);
+            } else if (regionEquals(hdr, 0x200, "NCA2")) {
+                for (int i = 0; i < 4; i++) RupeeXAes.xtsDecrypt(k1, k2, 0, 0x200, hdr, 0x400 + 0x200 * i, 0x200);
+            } else {
+                throw new ImportException(e.name + ": no es un NCA (header_key incorrecta?)");
+            }
+            n.contentType = hdr[0x205] & 0xFF;
+            n.titleId = u64(hdr, 0x210);
+            int kg = hdr[0x206] & 0xFF;
+            int kg2 = hdr[0x220] & 0xFF;
+            if (kg2 > kg) kg = kg2;
+            if (kg > 0) kg--;
+            int kaekIdx = hdr[0x207] & 0xFF;
+            byte[] rights = slice(hdr, 0x230, 16);
+            boolean hasRights = false;
+            for (byte b : rights) if (b != 0) { hasRights = true; break; }
+            if (kg >= 32 || kaekIdx > 2) {
+                n.keyWhy = "generacion de clave " + kg + " / indice " + kaekIdx + " fuera de rango";
+            } else if (hasRights) {
+                byte[] tk = c.tickets.get(hexOf(rights));
+                if (tk == null) tk = keys.titleKeys.get(hexOf(rights));
+                if (tk == null) {
+                    n.keyWhy = "sin ticket para este contenido (no esta en el archivo ni en title.keys)";
+                } else if (keys.titlekek[kg] == null) {
+                    n.keyWhy = "prod.keys no trae titlekek_" + String.format(Locale.ROOT, "%02x", kg);
+                } else {
+                    byte[] sectionKey = new RupeeXAes(keys.titlekek[kg]).decryptBlock(tk);
+                    n.aesKey = new RupeeXAes(sectionKey);
+                    n.keyOk = true;
+                }
+            } else {
+                byte[] kaekKey = keys.kaek[kaekIdx][kg];
+                if (kaekKey == null) {
+                    String[] names = {"application", "ocean", "system"};
+                    n.keyWhy = "prod.keys no trae key_area_key_" + names[kaekIdx] + "_"
+                            + String.format(Locale.ROOT, "%02x", kg);
+                } else {
+                    byte[] area = new RupeeXAes(kaekKey).ecbCrypt(slice(hdr, 0x300, 0x40), false);
+                    n.aesKey = new RupeeXAes(slice(area, 0x20, 16));
+                    n.keyOk = true;
+                }
+            }
+            for (int i = 0; i < 4; i++) {
+                int te = 0x240 + 0x10 * i;
+                long ms = u32(hdr, te), me = u32(hdr, te + 4);
+                if (me == 0) continue;
+                Section s = new Section();
+                s.index = i;
+                s.off = ms * 0x200L;
+                s.size = (me - ms) * 0x200L;
+                int fh = 0x400 + 0x200 * i;
+                s.fsType = hdr[fh + 2] & 0xFF;
+                s.cryptType = hdr[fh + 4] & 0xFF;
+                for (int j = 0; j < 8; j++) s.ctr8[j] = hdr[fh + 0x140 + 7 - j];
+                for (int j = 0x148; j < 0x178; j++) if (hdr[fh + j] != 0) { s.sparse = true; break; }
+                for (int j = 0x178; j < 0x1A0; j++) if (hdr[fh + j] != 0) { s.compressed = true; break; }
+                if (s.fsType == FS_PFS0) s.dataOff = u64(hdr, fh + 0x40);
+                else if (s.fsType == FS_ROMFS) s.dataOff = u64(hdr, fh + 0x90);
+                n.sections[i] = s;
+            }
+            return n;
+        } catch (IOException ioe) {
+            throw new ImportException(e.name + ": error de lectura (" + ioe.getMessage() + ")");
+        }
+    }
+
+    // ----------------------------------------------------------------- arboles
+
+    private static final class Node {
+        String name = "";
+        boolean dir;
+        Nca nca;
+        Section sec;
+        long logicalOff;
+        long size;
+        final List<Node> kids = new ArrayList<>();
+    }
+
+    private Node pfs0Tree(Nca n, Section s) throws ImportException {
+        try {
+            byte[] h = n.readSectionWhole(s, s.dataOff, 0x10);
+            if (!regionEquals(h, 0, "PFS0")) throw new ImportException(n.entry.name + ": la seccion ExeFS no es PFS0 (clave incorrecta?)");
+            long cnt = u32(h, 4), ss = u32(h, 8);
+            if (cnt > 10000 || ss > (16L << 20)) throw new ImportException(n.entry.name + ": cabecera PFS0 invalida");
+            byte[] tab = n.readSectionWhole(s, s.dataOff + 0x10, (int) (0x18 * cnt + ss));
+            long data = s.dataOff + 0x10 + 0x18 * cnt + ss;
+            Node root = new Node();
+            root.dir = true;
+            for (long i = 0; i < cnt; i++) {
+                byte[] e = slice(tab, (int) (0x18 * i), 0x18);
+                long no = u32(e, 0x10);
+                if (no >= ss) throw new ImportException(n.entry.name + ": nombre PFS0 fuera de rango");
+                Node f = new Node();
+                f.name = readCString(tab, (int) (0x18 * cnt + no), (int) ss - (int) no);
+                f.nca = n; f.sec = s;
+                f.logicalOff = data + u64(e, 0);
+                f.size = u64(e, 8);
+                root.kids.add(f);
+            }
+            return root;
+        } catch (IOException ioe) {
+            throw new ImportException(n.entry.name + ": error leyendo ExeFS (" + ioe.getMessage() + ")");
+        }
+    }
+
+    private Node romfsTree(Nca n, Section s) throws ImportException {
+        try {
+            byte[] h = n.readSectionWhole(s, s.dataOff, 0x50);
+            if (u64(h, 0) != 0x50) throw new ImportException(n.entry.name + ": la seccion RomFS no tiene cabecera RomFS (clave incorrecta?)");
+            long dmo = u64(h, 0x18), dms = u64(h, 0x20);
+            long fmo = u64(h, 0x38), fms = u64(h, 0x40);
+            long dataBase = s.dataOff + u64(h, 0x48);
+            if (dms > (512L << 20) || fms > (512L << 20)) throw new ImportException(n.entry.name + ": tablas RomFS demasiado grandes");
+            byte[] dm = n.readSectionWhole(s, s.dataOff + dmo, (int) dms);
+            byte[] fm = n.readSectionWhole(s, s.dataOff + fmo, (int) fms);
+            Node root = new Node();
+            root.dir = true;
+            int[] budget = {(int) (dms / 0x18) + 1, (int) (fms / 0x20) + 1};
+            romfsWalk(n, s, dm, fm, dataBase, root, 0, 0, budget);
+            return root;
+        } catch (IOException ioe) {
+            throw new ImportException(n.entry.name + ": error leyendo RomFS (" + ioe.getMessage() + ")");
+        }
+    }
+
+    private void romfsWalk(Nca n, Section s, byte[] dm, byte[] fm, long dataBase,
+                           Node dir, int d, int depth, int[] budget) throws ImportException {
+        if (depth > 64) throw new ImportException("RomFS demasiado profundo");
+        if ((long) d + 0x18 > dm.length) throw new ImportException("RomFS: entrada de directorio fuera de rango");
+        long child = u32(dm, d + 8), file = u32(dm, d + 12);
+        while (file != 0xFFFFFFFFL) {
+            if (file + 0x20 > fm.length) throw new ImportException("RomFS: entrada de archivo fuera de rango");
+            if (--budget[1] < 0) throw new ImportException("RomFS: demasiados archivos");
+            long nl = u32(fm, (int) file + 0x1C);
+            if (file + 0x20 + nl > fm.length) throw new ImportException("RomFS: nombre de archivo fuera de rango");
+            Node f = new Node();
+            f.name = new String(fm, (int) file + 0x20, (int) nl, StandardCharsets.UTF_8);
+            f.nca = n; f.sec = s;
+            f.logicalOff = dataBase + u64(fm, (int) file + 8);
+            f.size = u64(fm, (int) file + 16);
+            dir.kids.add(f);
+            file = u32(fm, (int) file + 4);
+        }
+        while (child != 0xFFFFFFFFL) {
+            if (child + 0x18 > dm.length) throw new ImportException("RomFS: entrada de directorio fuera de rango");
+            if (--budget[0] < 0) throw new ImportException("RomFS: demasiados directorios");
+            long nl = u32(dm, (int) child + 0x14);
+            if (child + 0x18 + nl > dm.length) throw new ImportException("RomFS: nombre de directorio fuera de rango");
+            Node k = new Node();
+            k.dir = true;
+            k.name = new String(dm, (int) child + 0x18, (int) nl, StandardCharsets.UTF_8);
+            dir.kids.add(k);
+            romfsWalk(n, s, dm, fm, dataBase, k, (int) child, depth + 1, budget);
+            child = u32(dm, (int) child + 4);
+        }
+    }
+
+    private void writeNode(Node node, File destDir, Progress progress) throws IOException, ImportException {
+        if (cancelled) throw new ImportException("cancelled");
+        if (node.dir) {
+            File d = node.name.isEmpty() ? destDir : new File(destDir, safeName(node.name));
+            d.mkdirs();
+            for (Node k : node.kids) writeNode(k, d, progress);
+            return;
+        }
+        File out = new File(destDir, safeName(node.name));
+        if (out.getParentFile() != null) out.getParentFile().mkdirs();
+        try (OutputStream os = new BufferedOutputStream(new FileOutputStream(out))) {
+            long remaining = node.size;
+            long pos = 0;
+            byte[] buf = new byte[1 << 20];
+            while (remaining > 0) {
+                if (cancelled) throw new ImportException("cancelled");
+                int len = (int) Math.min(buf.length, remaining);
+                node.nca.readSection(node.sec, node.logicalOff + pos, buf, 0, len);
+                os.write(buf, 0, len);
+                pos += len;
+                remaining -= len;
+                if (progress != null) progress.on("Extrayendo " + node.name + "...", pos, Math.max(1, node.size));
+            }
+        }
+    }
+
+    private static String safeName(String name) {
+        String n = name.replace('\\', '/');
+        int slash = n.lastIndexOf('/');
+        if (slash >= 0) n = n.substring(slash + 1);
+        n = n.trim();
+        if (n.isEmpty() || n.equals(".") || n.equals("..")) return "_";
+        return n.replaceAll("[\\\\/:*?\"<>|]", "_");
+    }
+
+    // ------------------------------------------------------- titulo y nombre
+
+    private String[] nacpStrings(Nca ctl) {
+        try {
+            Section s = ctl.findSection(FS_ROMFS);
+            if (s == null) return null;
+            Node root = romfsTree(ctl, s);
+            Node f = findChild(root, "control.nacp");
+            if (f == null || f.dir || f.size < 0x3000 || f.size > 0x4000) return null;
+            byte[] b = ctl.readSectionWhole(f.sec, f.logicalOff, (int) f.size);
+            byte[] titles = null;
+            // Nacp de sistema reciente: titulos deflate (byte 0x3215 == 1).
+            if (f.size >= 0x3216 && b[0x3215] == 1) {
+                int cl = (b[0] & 0xFF) | ((b[1] & 0xFF) << 8);
+                if (cl > 0 && cl <= 0x3000 - 2) {
+                    try {
+                        Inflater inf = new Inflater(true);
+                        inf.setInput(b, 2, cl);
+                        byte[] out = new byte[0x6000];
+                        int n = inf.inflate(out);
+                        inf.end();
+                        if (n >= 0x300) titles = out;
+                    } catch (Exception ignored) {}
+                }
+                if (titles == null) return null;
+                return firstTitle(titles, 0);
+            }
+            String[] r = firstTitle(b, 0x3000);
+            if (r == null) r = firstTitle(b, 0);
+            return r;
+        } catch (Exception ignored) {
+            return null;
+        }
+    }
+
+    private static String[] firstTitle(byte[] buf, int base) {
+        int entries = Math.min(16, (buf.length - base) / 0x300);
+        for (int i = 0; i < entries; i++) {
+            int off = base + 0x300 * i;
+            if (buf[off] == 0) continue;
+            String name = readFixedString(buf, off, 0x200);
+            String publisher = readFixedString(buf, off + 0x200, 0x100);
+            return new String[]{name, publisher};
+        }
+        return null;
+    }
+
+    private static Node findChild(Node dir, String name) {
+        for (Node k : dir.kids) if (k.name.equals(name)) return k;
+        return null;
+    }
+
+    // --------------------------------------------------------------- API publica
+
+    /** Titulos de programa del contenedor (base/actualizacion/DLC) con nombre del control si hay. */
+    public List<Title> probe(File containerFile) throws ImportException {
+        Container c = openContainer(containerFile);
+        try {
+            Map<String, String[]> controlNames = new LinkedHashMap<>();
+            List<Title> titles = new ArrayList<>();
+            for (Entry e : c.entries) {
+                String ln = e.name.toLowerCase(Locale.ROOT);
+                if (!ln.endsWith(".nca")) continue;
+                Nca n;
+                try { n = openNca(c, e); } catch (ImportException ignored) { continue; }
+                if (n.contentType == CT_CONTROL) {
+                    String[] np = nacpStrings(n);
+                    if (np != null) controlNames.put(appIdHex(n.titleId, 0), np);
+                } else if (n.contentType == CT_PROGRAM) {
+                    Title t = new Title();
+                    t.titleId = hex64(n.titleId);
+                    t.kind = kindOf(n.titleId);
+                    t.appId = appIdHex(n.titleId, t.kind);
+                    titles.add(t);
+                }
+            }
+            for (Title t : titles) {
+                String[] np = controlNames.get(t.appId);
+                if (np != null) { t.name = np[0]; t.publisher = np[1]; }
+            }
+            return titles;
+        } finally {
+            closeQuietly(c);
+        }
+    }
+
+    private static int kindOf(long titleId) {
+        long variant = titleId & 0xFFFFL;
+        if (variant == 0) return 0;
+        if (variant == 0x800L) return 1;
+        if (variant >= 0x2000L) return 2;
+        return 0;
+    }
+
+    private static String appIdHex(long titleId, int kind) {
+        long app = kind == 2 ? (titleId & ~0xFFFFFL) : (titleId & ~0xFFFL);
+        return hex64(app);
+    }
+
+    /**
+     * Extrae el juego a una carpeta de dump:
+     * {@code gameDir/base/exefs|romfs} y, si el contenedor trae actualizacion
+     * con programa propio, {@code gameDir/updates/update/exefs|romfs}.
+     */
+    public ExtractResult extract(File containerFile, File gameDir, Progress progress) throws ImportException {
+        Container c = openContainer(containerFile);
+        try {
+            Nca base = null, update = null;
+            ExtractResult result = new ExtractResult();
+            for (Entry e : c.entries) {
+                if (!e.name.toLowerCase(Locale.ROOT).endsWith(".nca")) continue;
+                Nca n = openNca(c, e);
+                if (n.contentType != CT_PROGRAM) continue;
+                int kind = kindOf(n.titleId);
+                if (kind == 0 && base == null) base = n;
+                else if (kind == 1 && update == null) update = n;
+            }
+            Nca chosen = base != null ? base : update;
+            if (chosen == null) throw new ImportException("No se encontro el programa del juego en " + containerFile.getName());
+            result.titleId = appIdHex(chosen.titleId, kindOf(chosen.titleId));
+
+            if (base != null) {
+                extractProgram(base, new File(gameDir, "base"), progress);
+                result.baseDone = true;
+            } else {
+                extractProgram(update, new File(gameDir, "base"), progress);
+                result.baseDone = true;
+            }
+            if (base != null && update != null) {
+                try {
+                    extractProgram(update, new File(gameDir, "updates/update"), progress);
+                    result.updateDone = true;
+                } catch (ImportException e) {
+                    result.warning = "La actualizacion no se pudo extraer: " + e.getMessage();
+                }
+            }
+            // Nombre desde cualquier control presente
+            for (Entry e : c.entries) {
+                if (!e.name.toLowerCase(Locale.ROOT).endsWith(".nca")) continue;
+                try {
+                    Nca n = openNca(c, e);
+                    if (n.contentType == CT_CONTROL && appIdHex(n.titleId, 0).equals(result.titleId)) {
+                        String[] np = nacpStrings(n);
+                        if (np != null) { result.name = np[0]; break; }
+                    }
+                } catch (Exception ignored) {}
+            }
+            return result;
+        } finally {
+            closeQuietly(c);
+        }
+    }
+
+    private void extractProgram(Nca n, File destBase, Progress progress) throws ImportException {
+        try {
+            Section exe = n.findSection(FS_PFS0);
+            if (exe != null) {
+                File exefs = new File(destBase, "exefs");
+                exefs.mkdirs();
+                Node tree = pfs0Tree(n, exe);
+                if (progress != null) progress.on("Extrayendo ExeFS...", 0, -1);
+                writeNode(tree, exefs, progress);
+            }
+            Section rom = n.findSection(FS_ROMFS);
+            if (rom != null) {
+                File romfs = new File(destBase, "romfs");
+                romfs.mkdirs();
+                Node tree = romfsTree(n, rom);
+                if (progress != null) progress.on("Extrayendo RomFS...", 0, -1);
+                writeNode(tree, romfs, progress);
+            }
+            if (exe == null && rom == null)
+                throw new ImportException(n.entry.name + ": el programa no trae ExeFS ni RomFS legibles");
+        } catch (IOException ioe) {
+            throw new ImportException(n.entry.name + ": error de escritura (" + ioe.getMessage() + ")");
+        }
+    }
+
+    /**
+     * Copia las fuentes de una carpeta de firmware ya extraida por el usuario
+     * (standard.ttf / nintendo_ext.ttf) a la carpeta de destino.
+     * Devuelve cuantas se copiaron.
+     */
+    public static int firmwareFonts(File firmwareDir, File outDir) {
+        int[] copied = {0};
+        if (firmwareDir != null && firmwareDir.isDirectory()) {
+            walkFonts(firmwareDir, outDir, 0, copied);
+        }
+        return copied[0];
+    }
+
+    private static void walkFonts(File dir, File outDir, int depth, int[] copied) {
+        if (depth > 6 || copied[0] >= 2) return;
+        File[] kids = dir.listFiles();
+        if (kids == null) return;
+        for (File f : kids) {
+            if (cancelled) return;
+            if (f.isDirectory()) {
+                walkFonts(f, outDir, depth + 1, copied);
+            } else {
+                String ln = f.getName().toLowerCase(Locale.ROOT);
+                if (ln.equals("standard.ttf") || ln.equals("nintendo_ext.ttf")) {
+                    try {
+                        outDir.mkdirs();
+                        File dest = new File(outDir, f.getName());
+                        try (InputStream in = new FileInputStream(f);
+                             OutputStream os = new FileOutputStream(dest)) {
+                            byte[] buf = new byte[65536];
+                            int r;
+                            while ((r = in.read(buf)) > 0) os.write(buf, 0, r);
+                        }
+                        copied[0]++;
+                    } catch (IOException ignored) {}
+                }
+            }
+            if (copied[0] >= 2) return;
+        }
+    }
+
+    // ------------------------------------------------------------------ utilidades
+
+    private static void readAt(RandomAccessFile raf, byte[] buf, long off) throws IOException {
+        readAt(raf, buf, 0, off, buf.length);
+    }
+
+    private static void readAt(RandomAccessFile raf, byte[] buf, int bufOff, long off, int len) throws IOException {
+        raf.seek(off);
+        raf.readFully(buf, bufOff, len);
+    }
+
+    static long u32(byte[] b, int off) {
+        return (b[off] & 0xFFL) | ((b[off + 1] & 0xFFL) << 8) | ((b[off + 2] & 0xFFL) << 16) | ((b[off + 3] & 0xFFL) << 24);
+    }
+
+    static long u64(byte[] b, int off) {
+        long v = 0;
+        for (int i = 7; i >= 0; i--) v = (v << 8) | (b[off + i] & 0xFFL);
+        return v;
+    }
+
+    static byte[] hex(String s, int hexDigits) {
+        String t = s.trim();
+        if (t.length() < hexDigits) return null;
+        byte[] out = new byte[hexDigits / 2];
+        for (int i = 0; i < out.length; i++) {
+            int hi = Character.digit(t.charAt(2 * i), 16);
+            int lo = Character.digit(t.charAt(2 * i + 1), 16);
+            if (hi < 0 || lo < 0) return null;
+            out[i] = (byte) ((hi << 4) | lo);
+        }
+        return out;
+    }
+
+    static String hexOf(byte[] b) {
+        StringBuilder sb = new StringBuilder(b.length * 2);
+        for (byte x : b) sb.append(String.format(Locale.ROOT, "%02x", x & 0xFF));
+        return sb.toString();
+    }
+
+    static String hex64(long v) {
+        return String.format(Locale.ROOT, "%016X", v);
+    }
+
+    static boolean regionEquals(byte[] b, int off, String s) {
+        if (off + s.length() > b.length) return false;
+        for (int i = 0; i < s.length(); i++) if (b[off + i] != (byte) s.charAt(i)) return false;
+        return true;
+    }
+
+    static boolean startsWith(byte[] b, int off, String s) { return regionEquals(b, off, s); }
+
+    static byte[] slice(byte[] b, int off, int len) {
+        byte[] out = new byte[len];
+        System.arraycopy(b, off, out, 0, Math.min(len, b.length - off));
+        return out;
+    }
+
+    static String readCString(byte[] b, int off, int maxLen) {
+        int end = off;
+        int limit = Math.min(b.length, off + maxLen);
+        while (end < limit && b[end] != 0) end++;
+        return new String(b, off, end - off, StandardCharsets.UTF_8);
+    }
+
+    static String readFixedString(byte[] b, int off, int len) {
+        int end = off;
+        int limit = Math.min(b.length, off + len);
+        while (end < limit && b[end] != 0) end++;
+        return new String(b, off, end - off, StandardCharsets.UTF_8).trim();
+    }
+}

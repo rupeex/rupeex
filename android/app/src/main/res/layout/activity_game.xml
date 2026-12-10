@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@android:color/black">
+
+    <!-- Superficie donde el host dibuja el juego (Vulkan) -->
+    <SurfaceView
+        android:id="@+id/surface_game"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent" />
+
+    <!-- Capa de controles en pantalla (creada por código, alpha/tamaño de ajustes) -->
+    <FrameLayout
+        android:id="@+id/controls_overlay"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent" />
+
+    <!-- Mensaje de estado (carga, errores) -->
+    <TextView
+        android:id="@+id/tv_game_status"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="top|center_horizontal"
+        android:layout_marginTop="48dp"
+        android:padding="12dp"
+        android:background="#AA000000"
+        android:textColor="@android:color/white"
+        android:textSize="14sp"
+        android:text="Iniciando RupeeX..."
+        android:visibility="gone" />
+
+    <!-- Botón salir -->
+    <ImageButton
+        android:id="@+id/btn_exit_game"
+        android:layout_width="44dp"
+        android:layout_height="44dp"
+        android:layout_gravity="top|start"
+        android:layout_margin="12dp"
+        android:src="@drawable/ic_back"
+        android:background="#55000000"
+        android:contentDescription="Salir del juego" />
+
+</FrameLayout>

@@ -1,0 +1,9 @@
+# Native build trees (rebuilt with the NDK/CMake steps in README)
+host-build/
+launch-build/
+out/
+.gradle/
+# Prebuilt host libraries ship as Release assets, not in git history.
+app/src/main/jniLibs/
+*.apk
+local.properties

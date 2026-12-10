@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.VIBRATE" />
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" />
+    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE"
+        android:maxSdkVersion="32" />
+    <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE"
+        android:minSdkVersion="30" />
+
+    <uses-feature android:name="android.hardware.vulkan.version" android:required="true" />
+
+    <application
+        android:allowBackup="true"
+        android:icon="@mipmap/ic_launcher"
+        android:label="RupeeX"
+        android:roundIcon="@mipmap/ic_launcher_round"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.RupeeX">
+
+        <activity
+            android:name="com.rupeex.ui.RupeeXMainActivity"
+            android:exported="true"
+            android:configChanges="orientation|screenSize|screenLayout"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <activity
+            android:name="com.rupeex.ui.RupeeXSettingsActivity"
+            android:exported="false"
+            android:parentActivityName="com.rupeex.ui.RupeeXMainActivity" />
+
+        <activity
+            android:name="com.rupeex.store.donations.DonationsActivity"
+            android:exported="false"
+            android:parentActivityName="com.rupeex.ui.RupeeXMainActivity" />
+
+        <activity
+            android:name="com.rupeex.ui.PackBuildActivity"
+            android:exported="false"
+            android:parentActivityName="com.rupeex.ui.RupeeXMainActivity" />
+
+        <activity
+            android:name="com.rupeex.ui.GameActivity"
+            android:exported="false"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden"
+            android:screenOrientation="sensorLandscape"
+            android:parentActivityName="com.rupeex.ui.RupeeXMainActivity" />
+
+    </application>
+
+</manifest>

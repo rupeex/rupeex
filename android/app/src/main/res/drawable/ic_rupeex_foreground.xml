@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- RupeeX logo: diamante dorado con "R" en el centro -->
+    <path
+        android:fillColor="#FF6D00"
+        android:pathData="M54,4 L104,54 L54,104 L4,54 L54,4 Z"/>
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M48,50 L54,56 L60,50 L60,62 L54,68 L48,62 L48,50 Z"/>
+</vector>

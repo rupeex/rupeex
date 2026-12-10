@@ -1,0 +1,478 @@
+package com.rupeex.ui;
+
+import android.app.Activity;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.net.Uri;
+import android.os.Bundle;
+import android.widget.ArrayAdapter;
+import android.widget.Spinner;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import java.io.File;
+
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
+import androidx.appcompat.app.AppCompatActivity;
+
+import com.google.android.material.button.MaterialButton;
+import com.google.android.material.slider.Slider;
+import com.google.android.material.switchmaterial.SwitchMaterial;
+
+import com.rupeex.core.device.detector.DeviceDetector;
+import com.rupeex.core.device.detector.DeviceDetector.DeviceInfo;
+import com.rupeex.core.graphics.tiers.GraphicsTier;
+
+import com.rupeex.R;
+
+/**
+ * Ajustes de RupeeX.
+ * Permite al usuario elegir: claves (prod.keys), gráficos, driver GPU,
+ * controles en pantalla con transparencia y tamaño, vibración.
+ */
+public class RupeeXSettingsActivity extends AppCompatActivity {
+
+    public static final String PREFS_NAME = "rupeex_settings";
+    public static final String PREF_GRAPHICS = "graphics_tier";
+    public static final String PREF_DRIVER = "gpu_driver";
+    public static final String PREF_KEYS_URI = "keys_uri";
+    public static final String PREF_KEYS_NAME = "keys_name";
+    public static final String PREF_CONTROLS_ENABLED = "controls_enabled";
+    public static final String PREF_CONTROLS_ALPHA = "controls_alpha";
+    public static final String PREF_CONTROLS_SIZE = "controls_size";
+    public static final String PREF_VIBRATION = "vibration";
+    // Biblioteca (como el launcher original: carpetas de add-ons, packs y firmware)
+    public static final String PREF_ADDONS_URI = "addons_uri";
+    public static final String PREF_ADDONS_NAME = "addons_name";
+    public static final String PREF_BUILD_URI = "build_uri";
+    public static final String PREF_BUILD_NAME = "build_name";
+    public static final String PREF_FIRMWARE_URI = "firmware_uri";
+    public static final String PREF_FIRMWARE_NAME = "firmware_name";
+    public static final String PREF_DIRECT_NSP = "direct_nsp";
+    // Motor del juego (variables DM_* reales del host)
+    public static final String PREF_FPS_CAP = "fps_cap";
+    public static final String PREF_RES_SCALE = "res_scale";
+    public static final String PREF_RAM_SAVER = "ram_saver";
+    public static final String PREF_DEADZONE = "pad_deadzone";
+    public static final String PREF_MOTION = "motion";
+    public static final String PREF_MIX_AUDIO = "mix_audio";
+    public static final String PREF_KEEP_SCREEN_ON = "keep_screen_on";
+
+    private DeviceInfo deviceInfo;
+    private Spinner spinnerGraphics;
+    private Spinner spinnerDriver;
+    private TextView tvGraphicsDesc;
+    private TextView tvDriverDesc;
+    private TextView tvKeysStatus;
+    private SwitchMaterial switchControls;
+    private SwitchMaterial switchVibration;
+    private Slider sliderTransparency;
+    private Slider sliderSize;
+    private TextView tvTransparencyValue;
+    private TextView tvSizeValue;
+    private TextView tvAddonsStatus;
+    private TextView tvBuildStatus;
+    private TextView tvFirmwareStatus;
+
+    private final ActivityResultLauncher<Intent> keysPickerLauncher =
+            registerForActivityResult(new ActivityResultContracts.StartActivityForResult(), result -> {
+                if (result.getResultCode() == Activity.RESULT_OK && result.getData() != null) {
+                    Uri uri = result.getData().getData();
+                    if (uri != null) {
+                        getContentResolver().takePersistableUriPermission(uri,
+                                Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                        // Como el launcher original: copia las claves a files/keys/prod.keys
+                        copyKeysToInternal(uri);
+                        String name = getFileName(uri);
+                        SharedPreferences prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
+                        prefs.edit()
+                                .putString(PREF_KEYS_URI, uri.toString())
+                                .putString(PREF_KEYS_NAME, name)
+                                .apply();
+                        tvKeysStatus.setText("Claves cargadas: " + name);
+                        Toast.makeText(this, "Claves guardadas: " + name, Toast.LENGTH_SHORT).show();
+                    }
+                }
+            });
+
+    private final ActivityResultLauncher<Intent> addonsPickerLauncher =
+            registerForActivityResult(new ActivityResultContracts.StartActivityForResult(), result -> {
+                if (result.getResultCode() == Activity.RESULT_OK && result.getData() != null
+                        && result.getData().getData() != null) {
+                    handleFolderPick(result.getData().getData(), PREF_ADDONS_URI, PREF_ADDONS_NAME,
+                            tvAddonsStatus, "Add-ons: ");
+                }
+            });
+
+    private final ActivityResultLauncher<Intent> buildPickerLauncher =
+            registerForActivityResult(new ActivityResultContracts.StartActivityForResult(), result -> {
+                if (result.getResultCode() == Activity.RESULT_OK && result.getData() != null
+                        && result.getData().getData() != null) {
+                    handleFolderPick(result.getData().getData(), PREF_BUILD_URI, PREF_BUILD_NAME,
+                            tvBuildStatus, "Packs en: ");
+                }
+            });
+
+    private final ActivityResultLauncher<Intent> firmwarePickerLauncher =
+            registerForActivityResult(new ActivityResultContracts.StartActivityForResult(), result -> {
+                if (result.getResultCode() == Activity.RESULT_OK && result.getData() != null
+                        && result.getData().getData() != null) {
+                    handleFolderPick(result.getData().getData(), PREF_FIRMWARE_URI, PREF_FIRMWARE_NAME,
+                            tvFirmwareStatus, "Firmware: ");
+                    extractFirmwareFonts(result.getData().getData());
+                }
+            });
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        setContentView(R.layout.activity_settings);
+
+        if (getSupportActionBar() != null) {
+            getSupportActionBar().setTitle(getString(R.string.settings_title));
+            getSupportActionBar().setDisplayHomeAsUpEnabled(true);
+        }
+
+        SharedPreferences prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
+
+        // Detectar dispositivo
+        DeviceDetector detector = new DeviceDetector(this);
+        deviceInfo = detector.detect();
+
+        // --- CLAVES ---
+        tvKeysStatus = findViewById(R.id.tv_keys_status);
+        String savedKeysName = prefs.getString(PREF_KEYS_NAME, null);
+        if (savedKeysName != null) {
+            tvKeysStatus.setText("Claves cargadas: " + savedKeysName);
+        }
+
+        MaterialButton btnSelectKeys = findViewById(R.id.btn_select_keys);
+        btnSelectKeys.setOnClickListener(v -> openKeysPicker());
+
+        // --- GRÁFICOS ---
+        spinnerGraphics = findViewById(R.id.spinner_graphics);
+        tvGraphicsDesc = findViewById(R.id.tv_graphics_desc);
+
+        String[] graphicsOptions = {
+                GraphicsTier.LOW.displayName + " (recomendado para máximo FPS)",
+                GraphicsTier.MEDIUM.displayName,
+                GraphicsTier.HIGH.displayName + " (solo dispositivos potentes)"
+        };
+        ArrayAdapter<String> graphicsAdapter = new ArrayAdapter<>(this,
+                android.R.layout.simple_spinner_item, graphicsOptions);
+        graphicsAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        spinnerGraphics.setAdapter(graphicsAdapter);
+
+        String savedGraphics = prefs.getString(PREF_GRAPHICS, null);
+        int graphicsIndex = 0;
+        if (savedGraphics != null) {
+            try {
+                graphicsIndex = GraphicsTier.valueOf(savedGraphics).ordinal();
+            } catch (Exception e) {
+                graphicsIndex = 0;
+            }
+        } else {
+            // Sin guardado: BAJO siempre por defecto (maximo FPS / minima latencia,
+            // como pide RupeeX); el usuario puede subirlo en este mismo ajuste.
+            graphicsIndex = 0;
+        }
+        spinnerGraphics.setSelection(graphicsIndex);
+        updateGraphicsDesc(graphicsIndex);
+
+        spinnerGraphics.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener() {
+            @Override
+            public void onItemSelected(android.widget.AdapterView<?> parent, android.view.View view, int position, long id) {
+                GraphicsTier tier = GraphicsTier.values()[position];
+                prefs.edit().putString(PREF_GRAPHICS, tier.name()).apply();
+                updateGraphicsDesc(position);
+            }
+            @Override public void onNothingSelected(android.widget.AdapterView<?> parent) {}
+        });
+
+        // --- DRIVER GPU ---
+        spinnerDriver = findViewById(R.id.spinner_driver);
+        tvDriverDesc = findViewById(R.id.tv_driver_desc);
+
+        String[] driverOptions = {
+                "Sistema (recomendado)",
+                "Turnip (solo Qualcomm Adreno)"
+        };
+        ArrayAdapter<String> driverAdapter = new ArrayAdapter<>(this,
+                android.R.layout.simple_spinner_item, driverOptions);
+        driverAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        spinnerDriver.setAdapter(driverAdapter);
+
+        String savedDriver = prefs.getString(PREF_DRIVER, "system");
+        int driverIndex = "turnip".equals(savedDriver) ? 1 : 0;
+        spinnerDriver.setSelection(driverIndex);
+        updateDriverDesc(driverIndex);
+
+        spinnerDriver.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener() {
+            @Override
+            public void onItemSelected(android.widget.AdapterView<?> parent, android.view.View view, int position, long id) {
+                String driver = position == 1 ? "turnip" : "system";
+                prefs.edit().putString(PREF_DRIVER, driver).apply();
+                updateDriverDesc(position);
+            }
+            @Override public void onNothingSelected(android.widget.AdapterView<?> parent) {}
+        });
+
+        // --- INFO DEL DISPOSITIVO ---
+        TextView tvInfo = findViewById(R.id.tv_device_info);
+        tvInfo.setText("Dispositivo: " + deviceInfo.manufacturer + " " + deviceInfo.model + "\n" +
+                "Procesador: " + deviceInfo.cpuArchitecture + " (" + deviceInfo.cpuCores + " cores)\n" +
+                "GPU: " + deviceInfo.gpu + "\n" +
+                "RAM: " + deviceInfo.ramTotalMb + " MB\n" +
+                "Vulkan: " + deviceInfo.vulkanVersion + "\n" +
+                "Nivel detectado: " + deviceInfo.tier);
+
+        // --- CONTROLES EN PANTALLA ---
+        switchControls = findViewById(R.id.switch_on_screen_controls);
+        switchVibration = findViewById(R.id.switch_vibration);
+        sliderTransparency = findViewById(R.id.slider_transparency);
+        sliderSize = findViewById(R.id.slider_button_size);
+        tvTransparencyValue = findViewById(R.id.tv_transparency_value);
+        tvSizeValue = findViewById(R.id.tv_size_value);
+
+        switchControls.setChecked(prefs.getBoolean(PREF_CONTROLS_ENABLED, true));
+        switchVibration.setChecked(prefs.getBoolean(PREF_VIBRATION, true));
+
+        float savedAlpha = prefs.getFloat(PREF_CONTROLS_ALPHA, 0.7f);
+        sliderTransparency.setValue(savedAlpha * 100f);
+        tvTransparencyValue.setText(Math.round(savedAlpha * 100) + "%");
+
+        float savedSize = prefs.getFloat(PREF_CONTROLS_SIZE, 0.5f);
+        sliderSize.setValue(savedSize * 100f);
+        tvSizeValue.setText(sizeLabel(savedSize));
+
+        switchControls.setOnCheckedChangeListener((buttonView, isChecked) ->
+                prefs.edit().putBoolean(PREF_CONTROLS_ENABLED, isChecked).apply());
+
+        switchVibration.setOnCheckedChangeListener((buttonView, isChecked) ->
+                prefs.edit().putBoolean(PREF_VIBRATION, isChecked).apply());
+
+        sliderTransparency.addOnChangeListener((slider, value, fromUser) -> {
+            tvTransparencyValue.setText(Math.round(value) + "%");
+            prefs.edit().putFloat(PREF_CONTROLS_ALPHA, value / 100f).apply();
+        });
+
+        sliderSize.addOnChangeListener((slider, value, fromUser) -> {
+            tvSizeValue.setText(sizeLabel(value / 100f));
+            prefs.edit().putFloat(PREF_CONTROLS_SIZE, value / 100f).apply();
+        });
+
+        // --- BIBLIOTECA (carpetas de add-ons, packs y firmware) ---
+        tvAddonsStatus = findViewById(R.id.tv_addons_status);
+        tvBuildStatus = findViewById(R.id.tv_build_status);
+        tvFirmwareStatus = findViewById(R.id.tv_firmware_status);
+
+        String addonsName = prefs.getString(PREF_ADDONS_NAME, null);
+        if (addonsName != null) tvAddonsStatus.setText("Add-ons: " + addonsName);
+        String buildName = prefs.getString(PREF_BUILD_NAME, null);
+        if (buildName != null) tvBuildStatus.setText("Packs en: " + buildName);
+        String firmwareName = prefs.getString(PREF_FIRMWARE_NAME, null);
+        if (firmwareName != null) tvFirmwareStatus.setText("Firmware: " + firmwareName);
+
+        findViewById(R.id.btn_select_addons).setOnClickListener(v -> openFolderPicker(addonsPickerLauncher));
+        findViewById(R.id.btn_select_build).setOnClickListener(v -> openFolderPicker(buildPickerLauncher));
+        findViewById(R.id.btn_select_firmware).setOnClickListener(v -> openFolderPicker(firmwarePickerLauncher));
+
+        SwitchMaterial switchDirectNsp = findViewById(R.id.switch_direct_nsp);
+        switchDirectNsp.setChecked(prefs.getBoolean(PREF_DIRECT_NSP, false));
+        switchDirectNsp.setOnCheckedChangeListener((buttonView, isChecked) ->
+                prefs.edit().putBoolean(PREF_DIRECT_NSP, isChecked).apply());
+
+        // --- MOTOR DEL JUEGO ---
+        Spinner spinnerFpsCap = findViewById(R.id.spinner_fps_cap);
+        String[] fpsOptions = {"Automatico (limite del juego)", "30 FPS", "45 FPS", "60 FPS"};
+        ArrayAdapter<String> fpsAdapter = new ArrayAdapter<>(this,
+                android.R.layout.simple_spinner_item, fpsOptions);
+        fpsAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        spinnerFpsCap.setAdapter(fpsAdapter);
+        int[] fpsCaps = {0, 30, 45, 60};
+        int savedCap = prefs.getInt(PREF_FPS_CAP, 0);
+        int capIndex = 0;
+        for (int i = 0; i < fpsCaps.length; i++) if (fpsCaps[i] == savedCap) capIndex = i;
+        spinnerFpsCap.setSelection(capIndex);
+        spinnerFpsCap.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener() {
+            @Override
+            public void onItemSelected(android.widget.AdapterView<?> parent, android.view.View view, int position, long id) {
+                prefs.edit().putInt(PREF_FPS_CAP, fpsCaps[position]).apply();
+            }
+            @Override public void onNothingSelected(android.widget.AdapterView<?> parent) {}
+        });
+
+        Spinner spinnerResScale = findViewById(R.id.spinner_res_scale);
+        String[] resOptions = {"Automatico (segun graficos)", "0.5x (muy ligero)", "0.75x",
+                "1x (tamano del juego)", "1.25x", "1.5x", "2x (muy pesado)"};
+        String[] resValues = {"auto", "0.5", "0.75", "1", "1.25", "1.5", "2"};
+        ArrayAdapter<String> resAdapter = new ArrayAdapter<>(this,
+                android.R.layout.simple_spinner_item, resOptions);
+        resAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        spinnerResScale.setAdapter(resAdapter);
+        String savedRes = prefs.getString(PREF_RES_SCALE, "auto");
+        int resIndex = 0;
+        for (int i = 0; i < resValues.length; i++) if (resValues[i].equals(savedRes)) resIndex = i;
+        spinnerResScale.setSelection(resIndex);
+        spinnerResScale.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener() {
+            @Override
+            public void onItemSelected(android.widget.AdapterView<?> parent, android.view.View view, int position, long id) {
+                prefs.edit().putString(PREF_RES_SCALE, resValues[position]).apply();
+            }
+            @Override public void onNothingSelected(android.widget.AdapterView<?> parent) {}
+        });
+
+        SwitchMaterial switchRamSaver = findViewById(R.id.switch_ram_saver);
+        switchRamSaver.setChecked(prefs.getBoolean(PREF_RAM_SAVER, false));
+        switchRamSaver.setOnCheckedChangeListener((buttonView, isChecked) ->
+                prefs.edit().putBoolean(PREF_RAM_SAVER, isChecked).apply());
+
+        Slider sliderDeadzone = findViewById(R.id.slider_deadzone);
+        TextView tvDeadzoneValue = findViewById(R.id.tv_deadzone_value);
+        float savedDeadzone = prefs.getFloat(PREF_DEADZONE, 0.1f);
+        sliderDeadzone.setValue(savedDeadzone * 100f);
+        tvDeadzoneValue.setText(Math.round(savedDeadzone * 100) + "%");
+        sliderDeadzone.addOnChangeListener((slider, value, fromUser) -> {
+            tvDeadzoneValue.setText(Math.round(value) + "%");
+            prefs.edit().putFloat(PREF_DEADZONE, value / 100f).apply();
+        });
+
+        SwitchMaterial switchMotion = findViewById(R.id.switch_motion);
+        switchMotion.setChecked(prefs.getBoolean(PREF_MOTION, true));
+        switchMotion.setOnCheckedChangeListener((buttonView, isChecked) ->
+                prefs.edit().putBoolean(PREF_MOTION, isChecked).apply());
+
+        SwitchMaterial switchMixAudio = findViewById(R.id.switch_mix_audio);
+        switchMixAudio.setChecked(prefs.getBoolean(PREF_MIX_AUDIO, false));
+        switchMixAudio.setOnCheckedChangeListener((buttonView, isChecked) ->
+                prefs.edit().putBoolean(PREF_MIX_AUDIO, isChecked).commit());
+
+        SwitchMaterial switchKeepScreenOn = findViewById(R.id.switch_keep_screen_on);
+        switchKeepScreenOn.setChecked(prefs.getBoolean(PREF_KEEP_SCREEN_ON, true));
+        switchKeepScreenOn.setOnCheckedChangeListener((buttonView, isChecked) ->
+                prefs.edit().putBoolean(PREF_KEEP_SCREEN_ON, isChecked).apply());
+    }
+
+    /** Claves copiadas dentro de la app (files/keys/prod.keys), como el launcher original. */
+    public static java.io.File internalKeysFile(android.content.Context context) {
+        return new java.io.File(new java.io.File(context.getFilesDir(), "keys"), "prod.keys");
+    }
+
+    private void copyKeysToInternal(Uri uri) {
+        try {
+            java.io.File dest = internalKeysFile(this);
+            dest.getParentFile().mkdirs();
+            try (java.io.InputStream in = getContentResolver().openInputStream(uri);
+                 java.io.FileOutputStream out = new java.io.FileOutputStream(dest)) {
+                if (in == null) return;
+                byte[] buf = new byte[8192];
+                int n;
+                while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+            }
+        } catch (Exception ignored) {
+            // Si la copia falla, queda la URI guardada como respaldo
+        }
+    }
+
+    private void openFolderPicker(ActivityResultLauncher<Intent> launcher) {
+        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
+        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION |
+                Intent.FLAG_GRANT_WRITE_URI_PERMISSION |
+                Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+        launcher.launch(intent);
+    }
+
+    /** Extrae las fuentes del firmware elegido a files/firmware/fonts con el
+     *  importador nativo (standard.ttf / nintendo_ext.ttf), como el launcher original. */
+    private void extractFirmwareFonts(Uri uri) {
+        final String posix = GameActivity.safToPosix(uri.toString());
+        if (posix == null) return;
+        new Thread(() -> {
+            String msg;
+            try {
+                java.io.File keys = internalKeysFile(this);
+                if (keys.isFile() && keys.length() > 0) {
+                    com.rupeex.core.pack.PackBuilder.loadKeys(keys);
+                }
+                File outDir = new File(new File(getFilesDir(), "firmware"), "fonts");
+                outDir.mkdirs();
+                int r = com.rupeex.core.pack.PackBuilder.firmwareFonts(posix, outDir.getAbsolutePath());
+                if (r == 0 && new File(outDir, "standard.ttf").isFile()) {
+                    msg = "Fuentes del firmware instaladas";
+                } else {
+                    msg = "No se pudieron leer las fuentes de esa carpeta de firmware";
+                }
+            } catch (Throwable e) {
+                msg = "No se pudieron leer las fuentes de esa carpeta de firmware";
+            }
+            final String m = msg;
+            runOnUiThread(() -> Toast.makeText(this, m, Toast.LENGTH_LONG).show());
+        }).start();
+    }
+
+    private void handleFolderPick(Uri uri, String uriKey, String nameKey, TextView status, String prefix) {
+        getContentResolver().takePersistableUriPermission(uri,
+                Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+        String name = getFileName(uri);
+        getSharedPreferences(PREFS_NAME, MODE_PRIVATE).edit()
+                .putString(uriKey, uri.toString())
+                .putString(nameKey, name)
+                .apply();
+        if (status != null) status.setText(prefix + name);
+        Toast.makeText(this, prefix + name, Toast.LENGTH_SHORT).show();
+    }
+
+    private String sizeLabel(float v) {
+        if (v < 0.33f) return "Pequeño";
+        if (v < 0.66f) return "Tamaño normal";
+        return "Grande";
+    }
+
+    private void openKeysPicker() {
+        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType("*/*");
+        intent.putExtra(Intent.EXTRA_TITLE, "prod.keys");
+        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+        keysPickerLauncher.launch(intent);
+    }
+
+    private String getFileName(Uri uri) {
+        String result = null;
+        if ("content".equals(uri.getScheme())) {
+            try (android.database.Cursor cursor = getContentResolver().query(uri, null, null, null, null)) {
+                if (cursor != null && cursor.moveToFirst()) {
+                    int idx = cursor.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME);
+                    if (idx >= 0) result = cursor.getString(idx);
+                }
+            } catch (Exception ignored) {}
+        }
+        if (result == null) {
+            result = uri.getLastPathSegment();
+        }
+        return result != null ? result : "prod.keys";
+    }
+
+    private void updateGraphicsDesc(int position) {
+        switch (position) {
+            case 0: tvGraphicsDesc.setText("Bajo: 720p, sin AA, 30-60 FPS estables (recomendado)"); break;
+            case 1: tvGraphicsDesc.setText("Medio: 1080p, AA basico, 30-45 FPS"); break;
+            case 2: tvGraphicsDesc.setText("Alto: 1440p, AA completo, solo dispositivos gama alta"); break;
+        }
+    }
+
+    private void updateDriverDesc(int position) {
+        if (position == 1) {
+            tvDriverDesc.setText("Turnip: driver Mesa para Adreno. En MediaTek/Mali no aplica, usa Sistema.");
+        } else {
+            tvDriverDesc.setText("Sistema: usa el driver Vulkan del fabricante.");
+        }
+    }
+
+    @Override
+    public boolean onSupportNavigateUp() {
+        finish();
+        return true;
+    }
+}

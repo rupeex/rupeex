@@ -1,0 +1,110 @@
+package com.rupeex.ui;
+
+import android.content.Context;
+import android.view.LayoutInflater;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.ImageView;
+import android.widget.TextView;
+
+import androidx.annotation.NonNull;
+import androidx.recyclerview.widget.RecyclerView;
+
+import com.rupeex.R;
+import com.rupeex.core.fps.predictor.FpsPredictor.Prediction;
+
+import java.util.List;
+
+/**
+ * Adaptador para la lista de juegos de RupeeX.
+ *
+ * Cada item muestra:
+ * - Nombre del juego
+ * - Título ID
+ * - Indicador de rendimiento (OK / ! / X)
+ * - Gráficos recomendados
+ * - FPS estimado
+ */
+public class GameListAdapter extends RecyclerView.Adapter<GameListAdapter.GameViewHolder> {
+
+    private final Context context;
+    private final List<Prediction> predictions;
+    private final OnGameClickListener clickListener;
+
+    public interface OnGameClickListener {
+        void onGameClick(Prediction prediction);
+    }
+
+    public GameListAdapter(Context context, List<Prediction> predictions, OnGameClickListener clickListener) {
+        this.context = context;
+        this.predictions = predictions;
+        this.clickListener = clickListener;
+    }
+
+    @NonNull
+    @Override
+    public GameViewHolder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
+        View view = LayoutInflater.from(context)
+                .inflate(R.layout.item_game, parent, false);
+        return new GameViewHolder(view);
+    }
+
+    @Override
+    public void onBindViewHolder(@NonNull GameViewHolder holder, int position) {
+        Prediction p = predictions.get(position);
+
+        holder.tvGameName.setText(p.gameTitle);
+        holder.tvTitleId.setText(p.titleId);
+
+        // Indicador visual de rendimiento (texto simple, sin emojis corruptos)
+        String indicator = com.rupeex.core.fps.predictor.FpsPredictor.getIndicator(p.level);
+        int color = com.rupeex.core.fps.predictor.FpsPredictor.getColor(p.level);
+
+        holder.tvPerformance.setText(indicator);
+        holder.tvPerformance.setTextColor(color);
+
+        holder.tvRecommendedTier.setText("Graficos: " + p.recommendedTier.displayName);
+        holder.tvFpsRange.setText("FPS: " + p.estimatedMinFps + " - " + p.estimatedMaxFps);
+
+        // Cambiar color del borde/fondo según el nivel
+        int bgRes;
+        switch (p.level) {
+            case WILL_RUN_WELL:   bgRes = R.drawable.bg_game_good;   break;
+            case WILL_RUN_FAIR:   bgRes = R.drawable.bg_game_fair;   break;
+            case MAY_STRUGGLE:    bgRes = R.drawable.bg_game_struggle; break;
+            default:              bgRes = R.drawable.bg_game_unknown; break;
+        }
+        holder.itemView.setBackgroundResource(bgRes);
+
+        // Click en el juego
+        holder.itemView.setOnClickListener(v -> {
+            if (clickListener != null) {
+                clickListener.onGameClick(p);
+            }
+        });
+    }
+
+    @Override
+    public int getItemCount() {
+        return predictions.size();
+    }
+
+    static class GameViewHolder extends RecyclerView.ViewHolder {
+        TextView tvGameName;
+        TextView tvTitleId;
+        TextView tvPerformance;
+        TextView tvRecommendedTier;
+        TextView tvFpsRange;
+        ImageView ivGameIcon;
+
+        GameViewHolder(@NonNull View itemView) {
+            super(itemView);
+            tvGameName = itemView.findViewById(R.id.tv_game_name);
+            tvTitleId = itemView.findViewById(R.id.tv_title_id);
+            tvPerformance = itemView.findViewById(R.id.tv_performance);
+            tvRecommendedTier = itemView.findViewById(R.id.tv_recommended_tier);
+            tvFpsRange = itemView.findViewById(R.id.tv_fps_range);
+            ivGameIcon = itemView.findViewById(R.id.iv_game_icon);
+        }
+    }
+}

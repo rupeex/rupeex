@@ -1,0 +1,568 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/rupeex_background">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:padding="24dp">
+
+        <!-- ========== CLAVES (KEYS) ========== -->
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Claves del juego (keys)"
+            android:textColor="@color/rupeex_text_primary"
+            android:textSize="20sp"
+            android:textStyle="bold"
+            android:layout_marginBottom="8dp"/>
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Selecciona tu archivo prod.keys (el que usas en Eden). RupeeX guarda una copia dentro de la app para que el juego la lea; nunca se sube a ningún servidor."
+            android:textColor="@color/rupeex_text_secondary"
+            android:textSize="14sp"
+            android:layout_marginBottom="12dp"/>
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btn_select_keys"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Elegir archivo prod.keys"
+            app:cornerRadius="12dp"
+            app:backgroundTint="@color/rupeex_primary"
+            android:layout_marginBottom="8dp"/>
+
+        <TextView
+            android:id="@+id/tv_keys_status"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Sin claves cargadas"
+            android:textColor="@color/rupeex_accent"
+            android:textSize="13sp"
+            android:textStyle="italic"
+            android:layout_marginBottom="24dp"/>
+
+        <!-- ========== GRÁFICOS ========== -->
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/settings_graphics"
+            android:textColor="@color/rupeex_text_primary"
+            android:textSize="20sp"
+            android:textStyle="bold"
+            android:layout_marginBottom="8dp"/>
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Elige el nivel gráfico. Bajo = más FPS y menos latencia. Alto = mejor calidad visual pero requiere dispositivo potente."
+            android:textColor="@color/rupeex_text_secondary"
+            android:textSize="14sp"
+            android:layout_marginBottom="12dp"/>
+
+        <Spinner
+            android:id="@+id/spinner_graphics"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="16dp"/>
+
+        <TextView
+            android:id="@+id/tv_graphics_desc"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Bajo: 720p, sin AA, 30-60 FPS estables (recomendado)"
+            android:textColor="@color/rupeex_text_secondary"
+            android:textSize="13sp"
+            android:layout_marginBottom="24dp"/>
+
+        <!-- ========== DRIVER GPU ========== -->
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Driver de GPU"
+            android:textColor="@color/rupeex_text_primary"
+            android:textSize="20sp"
+            android:textStyle="bold"
+            android:layout_marginBottom="8dp"/>
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="El driver del sistema es el más compatible. Turnip (Mesa) puede dar más FPS en GPU Qualcomm Adreno, pero no aplica en MediaTek/Mali."
+            android:textColor="@color/rupeex_text_secondary"
+            android:textSize="14sp"
+            android:layout_marginBottom="12dp"/>
+
+        <Spinner
+            android:id="@+id/spinner_driver"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="16dp"/>
+
+        <TextView
+            android:id="@+id/tv_driver_desc"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Sistema: usa el driver Vulkan del fabricante."
+            android:textColor="@color/rupeex_text_secondary"
+            android:textSize="13sp"
+            android:layout_marginBottom="24dp"/>
+
+        <!-- ========== INFORMACIÓN DEL DISPOSITIVO ========== -->
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Información del dispositivo"
+            android:textColor="@color/rupeex_text_primary"
+            android:textSize="20sp"
+            android:textStyle="bold"
+            android:layout_marginBottom="8dp"/>
+
+        <TextView
+            android:id="@+id/tv_device_info"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:padding="16dp"
+            android:background="@drawable/bg_device_card"
+            android:textColor="@color/rupeex_white"
+            android:textSize="14sp"
+            android:layout_marginBottom="24dp"/>
+
+        <!-- ========== CONTROLES EN PANTALLA ========== -->
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Controles en pantalla"
+            android:textColor="@color/rupeex_text_primary"
+            android:textSize="20sp"
+            android:textStyle="bold"
+            android:layout_marginBottom="8dp"/>
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Botones táctiles sobre el juego (A/B/X/Y, sticks, D-pad). Sin controles en pantalla se usa gamepad Bluetooth/USB."
+            android:textColor="@color/rupeex_text_secondary"
+            android:textSize="14sp"
+            android:layout_marginBottom="16dp"/>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:gravity="center_vertical"
+            android:layout_marginBottom="16dp">
+
+            <TextView
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="Mostrar controles en pantalla"
+                android:textColor="@color/rupeex_text_primary"
+                android:textSize="15sp"/>
+
+            <com.google.android.material.switchmaterial.SwitchMaterial
+                android:id="@+id/switch_on_screen_controls"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:checked="true"/>
+
+        </LinearLayout>
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Transparencia de los controles"
+            android:textColor="@color/rupeex_text_primary"
+            android:textSize="15sp"
+            android:layout_marginBottom="4dp"/>
+
+        <TextView
+            android:id="@+id/tv_transparency_value"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="70%"
+            android:textColor="@color/rupeex_text_secondary"
+            android:textSize="13sp"
+            android:layout_marginBottom="8dp"/>
+
+        <com.google.android.material.slider.Slider
+            android:id="@+id/slider_transparency"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:value="70"
+            android:valueFrom="10"
+            android:valueTo="100"
+            android:stepSize="1"
+            android:layout_marginBottom="16dp"/>
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Tamaño de los botones"
+            android:textColor="@color/rupeex_text_primary"
+            android:textSize="15sp"
+            android:layout_marginBottom="4dp"/>
+
+        <TextView
+            android:id="@+id/tv_size_value"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Tamaño normal"
+            android:textColor="@color/rupeex_text_secondary"
+            android:textSize="13sp"
+            android:layout_marginBottom="8dp"/>
+
+        <com.google.android.material.slider.Slider
+            android:id="@+id/slider_button_size"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:value="50"
+            android:valueFrom="0"
+            android:valueTo="100"
+            android:stepSize="1"
+            android:layout_marginBottom="16dp"/>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:gravity="center_vertical"
+            android:layout_marginBottom="24dp">
+
+            <TextView
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="Vibración al pulsar botones"
+                android:textColor="@color/rupeex_text_primary"
+                android:textSize="15sp"/>
+
+            <com.google.android.material.switchmaterial.SwitchMaterial
+                android:id="@+id/switch_vibration"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:checked="true"/>
+
+        </LinearLayout>
+
+        <!-- ========== BIBLIOTECA (carpetas del launcher original) ========== -->
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Biblioteca"
+            android:textColor="@color/rupeex_text_primary"
+            android:textSize="20sp"
+            android:textStyle="bold"
+            android:layout_marginBottom="8dp"/>
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Carpeta de actualizaciones y DLC (add-ons). Sus archivos se montan sobre el juego al jugar (DM_AOC_DIR)."
+            android:textColor="@color/rupeex_text_secondary"
+            android:textSize="14sp"
+            android:layout_marginBottom="12dp"/>
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btn_select_addons"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Elegir carpeta de add-ons"
+            app:cornerRadius="12dp"
+            app:backgroundTint="@color/rupeex_primary"
+            android:layout_marginBottom="8dp"/>
+
+        <TextView
+            android:id="@+id/tv_addons_status"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Sin carpeta de add-ons"
+            android:textColor="@color/rupeex_accent"
+            android:textSize="13sp"
+            android:textStyle="italic"
+            android:layout_marginBottom="16dp"/>
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Carpeta de packs construidos. Donde quedan organizados por ID de titulo los packs que generas (carpeta/ID/pack); si no la eliges, van junto a cada juego."
+            android:textColor="@color/rupeex_text_secondary"
+            android:textSize="14sp"
+            android:layout_marginBottom="12dp"/>
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btn_select_build"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Elegir carpeta de packs"
+            app:cornerRadius="12dp"
+            app:backgroundTint="@color/rupeex_primary"
+            android:layout_marginBottom="8dp"/>
+
+        <TextView
+            android:id="@+id/tv_build_status"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Sin carpeta de packs (junto a cada juego)"
+            android:textColor="@color/rupeex_accent"
+            android:textSize="13sp"
+            android:textStyle="italic"
+            android:layout_marginBottom="16dp"/>
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Firmware del usuario. De aqui se usan las fuentes del sistema para los textos del juego (DM_FONT_DIR)."
+            android:textColor="@color/rupeex_text_secondary"
+            android:textSize="14sp"
+            android:layout_marginBottom="12dp"/>
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btn_select_firmware"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Elegir carpeta de firmware"
+            app:cornerRadius="12dp"
+            app:backgroundTint="@color/rupeex_primary"
+            android:layout_marginBottom="8dp"/>
+
+        <TextView
+            android:id="@+id/tv_firmware_status"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Sin firmware (fuentes genericas)"
+            android:textColor="@color/rupeex_accent"
+            android:textSize="13sp"
+            android:textStyle="italic"
+            android:layout_marginBottom="16dp"/>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:gravity="center_vertical"
+            android:layout_marginBottom="24dp">
+
+            <TextView
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="Cargar NSP/XCI sin importar a .nup"
+                android:textColor="@color/rupeex_text_primary"
+                android:textSize="15sp"/>
+
+            <com.google.android.material.switchmaterial.SwitchMaterial
+                android:id="@+id/switch_direct_nsp"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"/>
+
+        </LinearLayout>
+
+        <!-- ========== HOST (motor del juego) ========== -->
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Motor del juego"
+            android:textColor="@color/rupeex_text_primary"
+            android:textSize="20sp"
+            android:textStyle="bold"
+            android:layout_marginBottom="8dp"/>
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Limite de FPS del juego (DM_FPS_TARGET). Automatico usa el limite propio de cada juego; 30 o 60 fijan el objetivo."
+            android:textColor="@color/rupeex_text_secondary"
+            android:textSize="14sp"
+            android:layout_marginBottom="12dp"/>
+
+        <Spinner
+            android:id="@+id/spinner_fps_cap"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="16dp"/>
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Escala de resolucion de renderizado"
+            android:textColor="@color/rupeex_text_primary"
+            android:textSize="15sp"
+            android:layout_marginBottom="4dp"/>
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Tamano al que se dibuja el juego (DM_RES_SCALE). Menos de 1x = mas ligero y fluido en telefonos con menos potencia; 1x = el tamano del juego. Automatico sigue el nivel grafico (Bajo 0.5x, Medio 0.75x)."
+            android:textColor="@color/rupeex_text_secondary"
+            android:textSize="13sp"
+            android:layout_marginBottom="12dp"/>
+
+        <Spinner
+            android:id="@+id/spinner_res_scale"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="16dp"/>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:gravity="center_vertical"
+            android:layout_marginBottom="16dp">
+
+            <TextView
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="Ahorro de RAM (cache de texturas chica)"
+                android:textColor="@color/rupeex_text_primary"
+                android:textSize="15sp"/>
+
+            <com.google.android.material.switchmaterial.SwitchMaterial
+                android:id="@+id/switch_ram_saver"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"/>
+
+        </LinearLayout>
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Zona muerta de los sticks"
+            android:textColor="@color/rupeex_text_primary"
+            android:textSize="15sp"
+            android:layout_marginBottom="4dp"/>
+
+        <TextView
+            android:id="@+id/tv_deadzone_value"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="10%"
+            android:textColor="@color/rupeex_text_secondary"
+            android:textSize="13sp"
+            android:layout_marginBottom="8dp"/>
+
+        <com.google.android.material.slider.Slider
+            android:id="@+id/slider_deadzone"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:value="10"
+            android:valueFrom="0"
+            android:valueTo="50"
+            android:stepSize="1"
+            android:layout_marginBottom="16dp"/>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:gravity="center_vertical"
+            android:layout_marginBottom="16dp">
+
+            <TextView
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="Movimiento y giroscopio (sacudir el telefono)"
+                android:textColor="@color/rupeex_text_primary"
+                android:textSize="15sp"/>
+
+            <com.google.android.material.switchmaterial.SwitchMaterial
+                android:id="@+id/switch_motion"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:checked="true"/>
+
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:gravity="center_vertical"
+            android:layout_marginBottom="16dp">
+
+            <TextView
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="Jugar con el sonido de otras apps"
+                android:textColor="@color/rupeex_text_primary"
+                android:textSize="15sp"/>
+
+            <com.google.android.material.switchmaterial.SwitchMaterial
+                android:id="@+id/switch_mix_audio"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"/>
+
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:gravity="center_vertical"
+            android:layout_marginBottom="24dp">
+
+            <TextView
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="Mantener la pantalla encendida al jugar"
+                android:textColor="@color/rupeex_text_primary"
+                android:textSize="15sp"/>
+
+            <com.google.android.material.switchmaterial.SwitchMaterial
+                android:id="@+id/switch_keep_screen_on"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:checked="true"/>
+
+        </LinearLayout>
+
+        <!-- ========== RENDIMIENTO ========== -->
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/settings_performance"
+            android:textColor="@color/rupeex_text_primary"
+            android:textSize="20sp"
+            android:textStyle="bold"
+            android:layout_marginBottom="8dp"/>
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="RupeeX prioriza la velocidad y la baja latencia. Los gráficos se reducen por defecto para que los juegos corran a FPS estables. Si tu dispositivo es potente, puedes subir los gráficos desde los ajustes."
+            android:textColor="@color/rupeex_text_secondary"
+            android:textSize="14sp"
+            android:layout_marginBottom="24dp"/>
+
+        <!-- ========== ACERCA DE ========== -->
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/settings_about"
+            android:textColor="@color/rupeex_text_primary"
+            android:textSize="20sp"
+            android:textStyle="bold"
+            android:layout_marginBottom="8dp"/>
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="RupeeX es un proyecto gratuito y de código abierto. Basado en tecnología de compatibilidad nativa para Android.\n\nTotalmente gratuito. Donaciones opcionales vía PayPal.\n\nNo incluye código, firmware ni claves de Nintendo. El usuario debe proporcionar sus propios dumps de juegos y claves desde su propia consola."
+            android:textColor="@color/rupeex_text_secondary"
+            android:textSize="14sp"
+            android:layout_marginBottom="32dp"/>
+
+    </LinearLayout>
+</ScrollView>

@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Colores principales de RupeeX (tema Nintendo Switch: verde y azul) -->
+    <color name="rupeex_primary">#0096D6</color>      <!-- Azul Joy-Con -->
+    <color name="rupeex_primary_dark">#0078A8</color>
+    <color name="rupeex_accent">#00A651</color>      <!-- Verde Switch -->
+    <color name="rupeex_background">#0A0A0A</color>   <!-- Fondo oscuro -->
+    <color name="rupeex_surface">#1E1E1E</color>      <!-- Superficie tarjetas -->
+    <color name="rupeex_text_primary">#FFFFFF</color>
+    <color name="rupeex_text_secondary">#B0B0B0</color>
+
+    <!-- Colores de rendimiento -->
+    <color name="perf_good">#00A651</color>    <!-- Verde: correrá bien -->
+    <color name="perf_fair">#FFB300</color>    <!-- Amarillo: regular -->
+    <color name="perf_struggle">#E60012</color> <!-- Rojo: difícil -->
+
+    <!-- Colores del sistema (para compatibilidad) -->
+    <color name="rupeex_black">#000000</color>
+    <color name="rupeex_white">#FFFFFF</color>
+    <color name="rupeex_darker_gray">#666666</color>
+</resources>

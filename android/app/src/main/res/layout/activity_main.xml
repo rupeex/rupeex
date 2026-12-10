@@ -1,0 +1,135 @@
+<?xml version="1.0" encoding="utf-8"?>
+<androidx.constraintlayout.widget.ConstraintLayout
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/rupeex_background"
+    tools:context=".RupeeXMainActivity">
+
+    <!-- Header de RupeeX -->
+    <com.google.android.material.appbar.MaterialToolbar
+        android:id="@+id/toolbar"
+        android:layout_width="match_parent"
+        android:layout_height="?attr/actionBarSize"
+        android:background="@color/rupeex_primary"
+        app:title="RupeeX"
+        app:titleTextColor="@color/rupeex_white"
+        app:menu="@menu/menu_main"
+        app:layout_constraintTop_toTopOf="parent" />
+
+    <!-- Indicador del dispositivo detectado con botón de compartir -->
+    <LinearLayout
+        android:id="@+id/ll_device_card"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_margin="16dp"
+        android:orientation="horizontal"
+        app:layout_constraintTop_toBottomOf="@id/toolbar">
+
+        <TextView
+            android:id="@+id/tv_device_info"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:padding="12dp"
+            android:background="@drawable/bg_device_card"
+            android:text="Detectando dispositivo..."
+            android:textColor="@color/rupeex_white"
+            android:textSize="13sp" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btn_share_device"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="8dp"
+            android:padding="8dp"
+            android:text="Compartir"
+            android:textSize="12sp"
+            app:icon="@drawable/ic_share"
+            app:iconSize="16dp"
+            app:cornerRadius="10dp"
+            app:backgroundTint="@color/rupeex_accent" />
+
+    </LinearLayout>
+
+    <!-- Botón para elegir carpeta de juegos -->
+    <com.google.android.material.button.MaterialButton
+        android:id="@+id/btn_choose_folder"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="16dp"
+        android:layout_marginEnd="16dp"
+        android:layout_marginTop="8dp"
+        android:text="Elegir carpeta de juegos"
+        android:textSize="14sp"
+        app:cornerRadius="12dp"
+        app:backgroundTint="@color/rupeex_primary"
+        app:layout_constraintTop_toBottomOf="@id/ll_device_card" />
+
+    <!-- Crear pack desde un archivo suelto (NSP/XCI descargado/copiado por el usuario) -->
+    <com.google.android.material.button.MaterialButton
+        android:id="@+id/btn_create_from_file"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="16dp"
+        android:layout_marginEnd="16dp"
+        android:layout_marginTop="8dp"
+        android:text="Crear pack desde un archivo"
+        android:textSize="14sp"
+        app:cornerRadius="12dp"
+        app:backgroundTint="@color/rupeex_accent"
+        app:layout_constraintTop_toBottomOf="@id/btn_choose_folder" />
+
+    <!-- Subtítulo de la lista -->
+    <TextView
+        android:id="@+id/tv_library_title"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="16dp"
+        android:layout_marginTop="16dp"
+        android:text="Tu biblioteca de juegos"
+        android:textColor="@color/rupeex_text_secondary"
+        android:textSize="18sp"
+        android:textStyle="bold"
+        app:layout_constraintTop_toBottomOf="@id/btn_create_from_file" />
+
+    <TextView
+        android:id="@+id/tv_library_hint"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="16dp"
+        android:layout_marginEnd="16dp"
+        android:layout_marginTop="2dp"
+        android:text="Toca un juego: Jugar si esta listo, o Crear pack si falta"
+        android:textColor="#80FFFFFF"
+        android:textSize="12sp"
+        app:layout_constraintTop_toBottomOf="@id/tv_library_title" />
+
+    <!-- Lista de juegos -->
+    <androidx.recyclerview.widget.RecyclerView
+        android:id="@+id/rv_games"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_margin="16dp"
+        android:clipToPadding="false"
+        android:overScrollMode="never"
+        app:layout_constraintTop_toBottomOf="@id/tv_library_hint"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintLeft_toLeftOf="parent"
+        app:layout_constraintRight_toRightOf="parent"
+        tools:listitem="@layout/item_game" />
+
+    <!-- Botón flotante de acción (Añadir juego / Escanear) -->
+    <com.google.android.material.floatingactionbutton.FloatingActionButton
+        android:id="@+id/fab_add_game"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_margin="16dp"
+        android:src="@drawable/ic_add"
+        app:backgroundTint="@color/rupeex_accent"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintEnd_toEndOf="parent" />
+
+</androidx.constraintlayout.widget.ConstraintLayout>

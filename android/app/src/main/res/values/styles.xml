@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Tema principal de RupeeX -->
+    <style name="Theme.RupeeX" parent="Theme.MaterialComponents.DayNight.NoActionBar">
+        <item name="colorPrimary">@color/rupeex_primary</item>
+        <item name="colorPrimaryDark">@color/rupeex_primary_dark</item>
+        <item name="colorAccent">@color/rupeex_accent</item>
+        <item name="android:windowBackground">@color/rupeex_background</item>
+    </style>
+</resources>

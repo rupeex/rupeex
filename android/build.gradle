@@ -1,0 +1,15 @@
+// Build script de nivel proyecto para RupeeX
+buildscript {
+    repositories {
+        google()
+        mavenCentral()
+        gradlePluginPortal()
+    }
+    dependencies {
+        classpath 'com.android.tools.build:gradle:8.2.0'
+    }
+}
+
+task clean {
+    delete rootProject.buildDir
+}

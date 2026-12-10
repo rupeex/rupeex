@@ -1,0 +1,98 @@
+<?xml version="1.0" encoding="utf-8"?>
+<androidx.constraintlayout.widget.ConstraintLayout
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:layout_marginBottom="12dp"
+    android:layout_marginStart="4dp"
+    android:layout_marginEnd="4dp"
+    android:padding="16dp">
+
+    <!-- Ícono del juego (placeholder con gradiente) -->
+    <ImageView
+        android:id="@+id/iv_game_icon"
+        android:layout_width="72dp"
+        android:layout_height="72dp"
+        android:scaleType="centerCrop"
+        android:background="@drawable/ic_game_placeholder"
+        app:layout_constraintTop_toTopOf="parent"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintStart_toStartOf="parent" />
+
+    <!-- Información del juego -->
+    <TextView
+        android:id="@+id/tv_game_name"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="16dp"
+        android:layout_marginEnd="16dp"
+        android:text="Nombre del juego"
+        android:textColor="@color/rupeex_white"
+        android:textSize="16sp"
+        android:textStyle="bold"
+        app:layout_constraintTop_toTopOf="parent"
+        app:layout_constraintStart_toEndOf="@id/iv_game_icon"
+        app:layout_constraintEnd_toEndOf="parent" />
+
+    <TextView
+        android:id="@+id/tv_title_id"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="16dp"
+        android:layout_marginEnd="16dp"
+        android:text="0100XXXXXXXXXXXX"
+        android:textColor="@color/rupeex_text_secondary"
+        android:textSize="12sp"
+        app:layout_constraintTop_toBottomOf="@id/tv_game_name"
+        app:layout_constraintStart_toEndOf="@id/iv_game_icon"
+        app:layout_constraintEnd_toEndOf="parent" />
+
+    <!-- Indicador de rendimiento (texto simple, sin emojis) -->
+    <TextView
+        android:id="@+id/tv_performance"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="10dp"
+        android:paddingStart="10dp"
+        android:paddingEnd="10dp"
+        android:paddingTop="4dp"
+        android:paddingBottom="4dp"
+        android:background="@drawable/bg_perf_pill"
+        android:text="[OK] Correra bien..."
+        android:textSize="13sp"
+        android:textStyle="bold"
+        app:layout_constraintTop_toBottomOf="@id/tv_title_id"
+        app:layout_constraintStart_toEndOf="@id/iv_game_icon"
+        app:layout_constraintStart_toStartOf="@id/tv_game_name" />
+
+    <!-- Gráficos recomendados -->
+    <TextView
+        android:id="@+id/tv_recommended_tier"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:text="Graficos: Bajo"
+        android:textSize="12sp"
+        android:textStyle="italic"
+        android:textColor="@color/rupeex_text_secondary"
+        app:layout_constraintTop_toBottomOf="@id/tv_performance"
+        app:layout_constraintStart_toEndOf="@id/iv_game_icon"
+        app:layout_constraintStart_toStartOf="@id/tv_game_name" />
+
+    <!-- FPS estimado -->
+    <TextView
+        android:id="@+id/tv_fps_range"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:layout_marginBottom="4dp"
+        android:text="FPS: 30 - 60"
+        android:textSize="12sp"
+        android:textColor="@color/rupeex_text_secondary"
+        app:layout_constraintTop_toBottomOf="@id/tv_recommended_tier"
+        app:layout_constraintStart_toEndOf="@id/iv_game_icon"
+        app:layout_constraintStart_toStartOf="@id/tv_game_name"
+        app:layout_constraintBottom_toBottomOf="parent" />
+
+</androidx.constraintlayout.widget.ConstraintLayout>
