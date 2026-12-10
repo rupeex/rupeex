@@ -87,31 +87,67 @@ public class GameScanner {
                     ));
                 }
             } else if (entry.isDirectory()) {
-                // Buscar estructura base/exefs
-                DocumentFile base = entry.findFile("base");
-                if (base != null && base.isDirectory()) {
-                    DocumentFile exefs = base.findFile("exefs");
-                    if (exefs != null && exefs.isDirectory()) {
-                        // Verificar que haya al menos un archivo .nso o main
-                        boolean hasExecutable = false;
-                        for (DocumentFile f : exefs.listFiles()) {
-                            String n = f.getName();
-                            if (n != null && (n.equals("main") || n.toLowerCase().endsWith(".nso") || n.toLowerCase().endsWith(".kip"))) {
-                                hasExecutable = true;
-                                break;
-                            }
-                        }
-                        if (hasExecutable) {
-                            String name = entry.getName();
-                            if (name == null) name = "Juego";
-                            games.add(new ScannedGame(name, entry.getUri().toString(), "folder"));
-                        }
+                // Estructura de dump/pack: base/exefs o updates/<version>/exefs
+                // con el ejecutable main (asi los crea el importador RupeeX).
+                if (hasExecutableIn(exefsOf(entry, "base")) || hasExecutableInUpdates(entry)) {
+                    String name = packRecordName(context, entry);
+                    if (name == null || name.isEmpty()) {
+                        name = entry.getName();
+                        if (name == null) name = "Juego";
                     }
+                    games.add(new ScannedGame(name, entry.getUri().toString(), "folder"));
                 }
             }
         } catch (Exception e) {
             // Ignorar entradas problemáticas
         }
+    }
+
+    private static DocumentFile exefsOf(DocumentFile dir, String sub) {
+        if (dir == null) return null;
+        DocumentFile s = dir.findFile(sub);
+        return s != null && s.isDirectory() ? s.findFile("exefs") : null;
+    }
+
+    private static boolean hasExecutableIn(DocumentFile exefs) {
+        if (exefs == null || !exefs.isDirectory()) return false;
+        for (DocumentFile f : exefs.listFiles()) {
+            String n = f.getName();
+            if (n != null && (n.equals("main") || n.toLowerCase().endsWith(".nso") || n.toLowerCase().endsWith(".kip"))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean hasExecutableInUpdates(DocumentFile dir) {
+        DocumentFile ups = dir.findFile("updates");
+        if (ups == null || !ups.isDirectory()) return false;
+        for (DocumentFile ver : ups.listFiles()) {
+            if (ver.isDirectory() && hasExecutableIn(ver.findFile("exefs"))) return true;
+        }
+        return false;
+    }
+
+    /** Nombre guardado en rupeex-pack.txt (name=) de un pack creado por RupeeX, o null. */
+    private static String packRecordName(Context context, DocumentFile dir) {
+        try {
+            DocumentFile rec = dir.findFile("rupeex-pack.txt");
+            if (rec == null || !rec.isFile()) return null;
+            try (java.io.InputStream in = context.getContentResolver().openInputStream(rec.getUri());
+                 java.io.BufferedReader br = new java.io.BufferedReader(
+                         new java.io.InputStreamReader(in, java.nio.charset.StandardCharsets.UTF_8))) {
+                String line;
+                while ((line = br.readLine()) != null) {
+                    String t = line.trim();
+                    if (t.startsWith("name=")) {
+                        String v = t.substring("name=".length()).trim();
+                        return v.isEmpty() ? null : v;
+                    }
+                }
+            }
+        } catch (Exception ignored) {}
+        return null;
     }
 
     /**

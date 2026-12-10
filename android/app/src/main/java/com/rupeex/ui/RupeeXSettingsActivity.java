@@ -35,6 +35,8 @@ public class RupeeXSettingsActivity extends AppCompatActivity {
 
     public static final String PREFS_NAME = "rupeex_settings";
     public static final String PREF_GRAPHICS = "graphics_tier";
+    /** Pestaña inicial de la biblioteca: 0 bien, 1 regular, 2 difícil, 3 XCI/NSP. */
+    public static final String PREF_DEFAULT_TAB = "default_library_tab";
     public static final String PREF_DRIVER = "gpu_driver";
     public static final String PREF_KEYS_URI = "keys_uri";
     public static final String PREF_KEYS_NAME = "keys_name";
@@ -186,6 +188,38 @@ public class RupeeXSettingsActivity extends AppCompatActivity {
                 GraphicsTier tier = GraphicsTier.values()[position];
                 prefs.edit().putString(PREF_GRAPHICS, tier.name()).apply();
                 updateGraphicsDesc(position);
+            }
+            @Override public void onNothingSelected(android.widget.AdapterView<?> parent) {}
+        });
+
+        // --- BIBLIOTECA: pestaña inicial ---
+        Spinner spinnerDefaultTab = findViewById(R.id.spinner_default_tab);
+        TextView tvDefaultTabDesc = findViewById(R.id.tv_default_tab_desc);
+        String[] tabOptions = {
+                "Correrá bien (packs listos)",
+                "Regular (packs listos)",
+                "Difícil / no corre (packs listos)",
+                "XCI / NSP (archivos por convertir)"
+        };
+        String[] tabDescs = {
+                "Correrá bien: packs listos que tu teléfono moverá con fluidez.",
+                "Regular: packs listos que correrán aceptables en tu teléfono.",
+                "Difícil / no corre: packs listos exigentes para tu teléfono.",
+                "XCI / NSP: tus archivos originales; toca uno para crear su pack."
+        };
+        ArrayAdapter<String> tabAdapter = new ArrayAdapter<>(this,
+                android.R.layout.simple_spinner_item, tabOptions);
+        tabAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        spinnerDefaultTab.setAdapter(tabAdapter);
+        int savedTab = prefs.getInt(PREF_DEFAULT_TAB, 0);
+        if (savedTab < 0 || savedTab > 3) savedTab = 0;
+        spinnerDefaultTab.setSelection(savedTab);
+        tvDefaultTabDesc.setText(tabDescs[savedTab]);
+        spinnerDefaultTab.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener() {
+            @Override
+            public void onItemSelected(android.widget.AdapterView<?> parent, android.view.View view, int position, long id) {
+                prefs.edit().putInt(PREF_DEFAULT_TAB, position).apply();
+                tvDefaultTabDesc.setText(tabDescs[position]);
             }
             @Override public void onNothingSelected(android.widget.AdapterView<?> parent) {}
         });
@@ -369,6 +403,25 @@ public class RupeeXSettingsActivity extends AppCompatActivity {
                 byte[] buf = new byte[8192];
                 int n;
                 while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+            }
+            // Validacion inmediata: un prod.keys valido trae header_key=...
+            // (si eligieron el .zip, avisar aqui y no guardar basura).
+            boolean valid = false;
+            try (java.io.BufferedReader br = new java.io.BufferedReader(
+                    new java.io.InputStreamReader(new java.io.FileInputStream(dest),
+                            java.nio.charset.StandardCharsets.UTF_8))) {
+                String line;
+                int scanned = 0;
+                while ((line = br.readLine()) != null && scanned++ < 2000) {
+                    if (line.trim().startsWith("header_key")) { valid = true; break; }
+                }
+            } catch (Exception ignored) {}
+            if (!valid) {
+                dest.delete();
+                runOnUiThread(() -> Toast.makeText(this,
+                        "Ese archivo no es un prod.keys valido (no trae header_key). "
+                        + "Elige el archivo prod.keys, no el .zip que lo contiene.",
+                        Toast.LENGTH_LONG).show());
             }
         } catch (Exception ignored) {
             // Si la copia falla, queda la URI guardada como respaldo

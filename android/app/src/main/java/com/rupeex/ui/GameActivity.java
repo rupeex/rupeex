@@ -338,14 +338,28 @@ public class GameActivity extends AppCompatActivity {
         }
         File kitDir = com.rupeex.core.pack.PackLocator.kitDirOf(gameFile);
 
-        // RomFS segun el tipo de pack: dump (base/romfs), .nup (path:selector/romfs)
+        // RomFS segun el tipo de pack: dump (base/romfs o updates/<version>/romfs), .nup (path:selector/romfs)
         String romfs;
         String argvDir;
         if (gameFile.isDirectory()) {
             File baseRomfs = new File(gameFile, "base/romfs");
             File plainRomfs = new File(gameFile, "romfs");
+            File updRomfs = null;
+            File[] updSubs = new File(gameFile, "updates").listFiles();
+            long bestVer = -1;
+            if (updSubs != null) {
+                for (File sub : updSubs) {
+                    if (!sub.isDirectory()) continue;
+                    File r = new File(sub, "romfs");
+                    if (!r.isDirectory()) continue;
+                    long v;
+                    try { v = Long.parseLong(sub.getName()); } catch (NumberFormatException e) { v = -1; }
+                    if (updRomfs == null || v > bestVer) { updRomfs = r; bestVer = v; }
+                }
+            }
             romfs = baseRomfs.isDirectory() ? baseRomfs.getAbsolutePath()
                     : plainRomfs.isDirectory() ? plainRomfs.getAbsolutePath()
+                    : updRomfs != null ? updRomfs.getAbsolutePath()
                     : gameFile.getAbsolutePath();
             argvDir = gameFile.getAbsolutePath();
         } else {
@@ -446,7 +460,9 @@ public class GameActivity extends AppCompatActivity {
             envList.add("DM_MII_MODEL=" + miiModel.getAbsolutePath());
         }
 
-        String[] args = {argvDir};
+        // El host espera argv[0] = nombre del programa y argv[1] = carpeta del
+        // pack (sin modulos: los toma de pack.tsv o del perfil en runtime).
+        String[] args = {"dmhost", argvDir};
         String[] env = envList.toArray(new String[0]);
         String logPath = new File(getFilesDir(), "rupeex-host.log").getAbsolutePath();
         String cwd = getFilesDir().getAbsolutePath();

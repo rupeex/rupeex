@@ -1,0 +1,131 @@
+# RupeeX: builds the on-device packer stage (android/ondevice/) on a Linux runner and uploads it as the
+# `rupeex-packstage` artifact: stage/lib/*.so for the APK's jniLibs (arm64-v8a) and stage/assets/pack/
+# (python.zip, tools.zip, version.txt). The app takes it with Gradle's -PnxPackStage=<stage dir> (or the
+# NX_PACK_STAGE environment); the stage is a build input, never committed. This is android/ondevice/build.sh
+# (a macOS zsh script) ported to bash: official CPython 3.14 Android build, Capstone and python-lz4 built with
+# the NDK, RupeeX's libnxpack.so (dm_pack_rupeex.c, JNI com.rupeex.core.pack.PackNative), the small native
+# helpers (zbic, cra, spvn, rwspin, unoodle), the .NET NativeAOT shader translator (libdmsh_xlate.so) and
+# SPIRV-Tools' validator (libSPIRV-Tools-shared.so), all stripped with 16 KB page alignment.
+# Run it by hand (Actions > rupeex-packstage > Run workflow); download the artifact and build the APK with it.
+name: rupeex-packstage
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  stage:
+    name: Build the on-device packer stage
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.14'
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - uses: android-actions/setup-android@v3
+      - name: Install the NDK (27.2.12479018, the version the host is built with locally) and ninja
+        run: |
+          yes | sdkmanager --licenses > /dev/null || true
+          sdkmanager "ndk;27.2.12479018"
+          sudo apt-get update -qq && sudo apt-get install -y -qq ninja-build
+          echo "NDK=$ANDROID_SDK_ROOT/ndk/27.2.12479018" >> "$GITHUB_ENV"
+      - name: Build the stage (Python, Capstone, lz4, libnxpack, helpers, translator, SPIRV-Tools)
+        run: |
+          set -euo pipefail
+          W="$RUNNER_TEMP/packstage"; STAGE="$W/stage"
+          mkdir -p "$W/dl" "$W/src" "$W/py" "$W/build" "$STAGE/lib" "$STAGE/assets/pack" "$STAGE/pythonhome/lib"
+          BIN="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          export PATH="$BIN:$PATH"
+          CC="$BIN/clang --target=aarch64-linux-android33"
+          CXXC="$BIN/clang++ --target=aarch64-linux-android33"
+          fetch() { # fetch <file> <url> <sha256>
+            local f="$W/dl/$1"
+            [ -f "$f" ] || curl -sSfL -o "$f.part" "$2"
+            [ -f "$f" ] || mv "$f.part" "$f"
+            echo "$3  $f" | sha256sum -c - > /dev/null
+          }
+          fetch python-3.14.6-aarch64-linux-android.tar.gz https://www.python.org/ftp/python/3.14.6/python-3.14.6-aarch64-linux-android.tar.gz 38bbe77d3167b5cd554e03b1021324926f09f3825202b065951dd7638e9c37e5
+          fetch capstone-5.0.7.tar.gz https://files.pythonhosted.org/packages/dd/9c/28b11f64e2425774efb21c206a6e952cfce6e3e2ef3e4b63cdae32ccd8a5/capstone-5.0.7.tar.gz 796bdd69b05fa124fc2aa2e74b9a0b3d4c4e7f3e02add5e583cf2f3bca282ede
+          fetch lz4-4.4.5.tar.gz https://files.pythonhosted.org/packages/57/51/f1b86d93029f418033dddf9b9f79c8d2641e7454080478ee2aab5123173e/lz4-4.4.5.tar.gz 5f0b9e53c1e82e88c10d7c180069363980136b9d7a8306c4dca4f760d60c39f0
+          tar -xzf "$W/dl/python-3.14.6-aarch64-linux-android.tar.gz" -C "$W/py"
+          tar -xzf "$W/dl/capstone-5.0.7.tar.gz" -C "$W/src"
+          tar -xzf "$W/dl/lz4-4.4.5.tar.gz" -C "$W/src"
+          P="$W/py/prefix"; INC="$P/include/python3.14"; SFX=cpython-314-aarch64-linux-android.so
+          cp -R "$P/lib/python3.14" "$STAGE/pythonhome/lib/"
+          rm -rf "$STAGE/pythonhome/lib/python3.14/test" "$STAGE/pythonhome/lib/python3.14/idlelib" \
+                 "$STAGE/pythonhome/lib/python3.14/tkinter" "$STAGE/pythonhome/lib/python3.14/turtledemo" \
+                 "$STAGE/pythonhome/lib/python3.14/ensurepip" "$STAGE/pythonhome/lib/python3.14/lib2to3" \
+                 "$STAGE"/pythonhome/lib/python3.14/lib-dynload/*test*."$SFX"
+          SP="$STAGE/pythonhome/lib/python3.14/site-packages"; mkdir -p "$SP"
+          # Capstone 5.0.7 (AArch64 only): the C library by CMake, the Python package as published.
+          cmake -S "$W/src/capstone-5.0.7/src" -B "$W/build/capstone" -G Ninja \
+            -DCMAKE_TOOLCHAIN_FILE="$NDK/build/cmake/android.toolchain.cmake" -DANDROID_ABI=arm64-v8a \
+            -DANDROID_PLATFORM=android-33 -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=ON \
+            -DCAPSTONE_ARCHITECTURE_DEFAULT=OFF -DCAPSTONE_ARM64_SUPPORT=ON -DCAPSTONE_BUILD_TESTS=OFF \
+            -DCAPSTONE_BUILD_CSTOOL=OFF -DCAPSTONE_INSTALL=OFF \
+            -DCMAKE_SHARED_LINKER_FLAGS="-Wl,-z,max-page-size=16384" > "$W/build/capstone.log"
+          ninja -C "$W/build/capstone" >> "$W/build/capstone.log"
+          cp -R "$W/src/capstone-5.0.7/capstone" "$SP/"; mkdir -p "$SP/capstone/lib"
+          cp -L "$W/build/capstone/libcapstone.so" "$SP/capstone/lib/libcapstone.so"
+          "$BIN/llvm-strip" --strip-debug "$SP/capstone/lib/libcapstone.so"
+          # python-lz4 4.4.5: lz4.block and lz4.frame C extensions against the Android Python.
+          L="$W/src/lz4-4.4.5"; mkdir -p "$SP/lz4/block" "$SP/lz4/frame"
+          cp "$L/lz4/__init__.py" "$L/lz4/version.py" "$SP/lz4/"
+          cp "$L/lz4/block/__init__.py" "$SP/lz4/block/"
+          cp "$L"/lz4/frame/*.py "$SP/lz4/frame/"
+          EXT=(-shared -fPIC -O2 -I"$INC" -I"$L/lz4libs" -L"$P/lib" -lpython3.14 -Wl,-z,max-page-size=16384)
+          $CC "${EXT[@]}" -o "$SP/lz4/_version.$SFX" "$L/lz4/_version.c" "$L/lz4libs/lz4.c" "$L/lz4libs/lz4hc.c"
+          $CC "${EXT[@]}" -o "$SP/lz4/block/_block.$SFX" "$L/lz4/block/_block.c" "$L/lz4libs/lz4.c" "$L/lz4libs/lz4hc.c"
+          $CC "${EXT[@]}" -o "$SP/lz4/frame/_frame.$SFX" "$L/lz4/frame/_frame.c" "$L/lz4libs/lz4.c" "$L/lz4libs/lz4hc.c" "$L/lz4libs/lz4frame.c" "$L/lz4libs/xxhash.c"
+          # libnxpack.so (RupeeX JNI PackNative) and libpython3.14.so.
+          cp "$P/lib/libpython3.14.so" "$STAGE/lib/"
+          $CC -shared -fPIC -O2 -Wall -I"$INC" -o "$STAGE/lib/libnxpack.so" android/ondevice/dm_pack_rupeex.c -L"$P/lib" -lpython3.14 -Wl,-z,max-page-size=16384
+          # Native helpers (their own build.sh, NDK compiler).
+          sh dm/third_party/zstd-zbic/build.sh "$STAGE/lib/libzbicdec.so" $CC -Wall
+          $CC -shared -fPIC -O2 -Wall -Werror -Wl,-soname,libcra.so -Wl,-z,max-page-size=16384 -o "$STAGE/lib/libcra.so" dm/gfx/tools/cra_unscramble.c
+          sh dm/gfx/tools/vk_android_spv_native/build.sh "$STAGE/lib/libdmsh_spvn.so" $CC
+          sh dm/tools/rwspin_native/build.sh "$STAGE/lib/libdmsh_rwspin.so" $CC
+          sh dm/third_party/ooz/build.sh "$STAGE/lib/libunoodle.so" $CXXC
+          for so in libzbicdec libcra libdmsh_spvn libdmsh_rwspin libunoodle; do "$BIN/llvm-strip" --strip-debug "$STAGE/lib/$so.so"; done
+          # The shader translator (NativeAOT, linux-bionic-arm64, library form) and its tree check.
+          mkdir -p dm/gfx/tools/dmsh_xlate_android/obj
+          python3 dm/gfx/tools/xlate_tree.py > dm/gfx/tools/dmsh_xlate_android/obj/tree.sha
+          dotnet publish dm/gfx/tools/dmsh_xlate_android/dmsh_xlate_android.csproj -c Release -nologo -v quiet \
+            -o "$W/xlate-lib" -p:NativeLib=Shared -p:OutputType=Library
+          mv -f "$W/xlate-lib/dmsh_xlate.so" "$STAGE/lib/libdmsh_xlate.so"
+          python3 dm/gfx/tools/xlate_tree.py --check-lib "$STAGE/lib/libdmsh_xlate.so"
+          # SPIRV-Tools' validator (shared library, Vulkan SDK tag), stripped.
+          git clone -q --depth 1 -b vulkan-sdk-1.4.363.0 https://github.com/KhronosGroup/SPIRV-Tools.git "$W/spv-src"
+          git clone -q --depth 1 -b vulkan-sdk-1.4.363.0 https://github.com/KhronosGroup/SPIRV-Headers.git "$W/spv-src/external/spirv-headers"
+          cmake -S "$W/spv-src" -B "$W/spv-build" -G Ninja \
+            -DCMAKE_TOOLCHAIN_FILE="$NDK/build/cmake/android.toolchain.cmake" -DANDROID_ABI=arm64-v8a \
+            -DANDROID_PLATFORM=android-33 -DCMAKE_BUILD_TYPE=Release -DSPIRV_SKIP_TESTS=ON -DSPIRV_WERROR=OFF \
+            -DCMAKE_SHARED_LINKER_FLAGS=-Wl,-z,max-page-size=16384 > "$W/spv-cmake.log"
+          ninja -C "$W/spv-build" SPIRV-Tools-shared >> "$W/spv-cmake.log"
+          "$BIN/llvm-strip" -o "$STAGE/lib/libSPIRV-Tools-shared.so" "$W/spv-build/source/libSPIRV-Tools-shared.so"
+          find "$STAGE/pythonhome" -name __pycache__ -prune -exec rm -rf {} +
+          # Assets: tools.zip, python.zip, version.txt (deterministic; the app unpacks them on first use).
+          python3 android/ondevice/make_tools_zip.py --repo . --python-home "$STAGE/pythonhome" --out "$STAGE/assets/pack"
+          rm -rf "$STAGE/pythonhome"
+          echo "== stage =="; ls -la "$STAGE/lib" "$STAGE/assets/pack"; du -sh "$STAGE"
+          for so in "$STAGE"/lib/*.so; do file "$so"; done
+          # 16 KB page alignment on every library (Android 15+ requirement).
+          for so in "$STAGE"/lib/*.so; do echo "-- $so"; "$BIN/llvm-readelf" -l "$so" | grep -E 'LOAD' | head -2; done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rupeex-packstage
+          path: ${{ runner.temp }}/packstage/stage
+          retention-days: 30
+          if-no-files-found: error

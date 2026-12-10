@@ -81,6 +81,39 @@
             android:textSize="13sp"
             android:layout_marginBottom="24dp"/>
 
+        <!-- ========== BIBLIOTECA ========== -->
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Biblioteca"
+            android:textColor="@color/rupeex_text_primary"
+            android:textSize="20sp"
+            android:textStyle="bold"
+            android:layout_marginBottom="8dp"/>
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Pestaña que se abre al iniciar RupeeX. Las tres primeras muestran tus packs ya creados y listos para jugar, ordenados por lo bien que correrán en tu teléfono; la de XCI / NSP muestra tus archivos originales para crear packs desde ellos."
+            android:textColor="@color/rupeex_text_secondary"
+            android:textSize="14sp"
+            android:layout_marginBottom="12dp"/>
+
+        <Spinner
+            android:id="@+id/spinner_default_tab"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="16dp"/>
+
+        <TextView
+            android:id="@+id/tv_default_tab_desc"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Correrá bien: packs listos que tu teléfono moverá con fluidez."
+            android:textColor="@color/rupeex_text_secondary"
+            android:textSize="13sp"
+            android:layout_marginBottom="24dp"/>
+
         <!-- ========== DRIVER GPU ========== -->
         <TextView
             android:layout_width="match_parent"

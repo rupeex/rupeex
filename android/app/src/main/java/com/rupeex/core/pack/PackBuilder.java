@@ -7,19 +7,22 @@ import java.util.Locale;
 import com.rupeex.core.importer.RupeeXImporter;
 
 /**
- * "Crear pack" de RupeeX, sin nada descargado de terceros:
+ * "Crear pack" de RupeeX:
  *
  * 1. Lee tu copia del juego (NSP/XCI/NCA) con el importador propio de
  *    RupeeX ({@link com.rupeex.core.importer.RupeeXImporter}) y tus
- *    prod.keys, y la extrae a carpeta de dump (base/exefs + base/romfs).
- * 2. Exige el perfil del juego (profile.bin + shaders del kit) YA
- *    presente en la carpeta del pack. Ese kit lo genera la herramienta
- *    propia de RupeeX en tu PC (scripts/pack_android.py, carpeta
- *    android-pack) para los titulos con perfil en dm/games/<id>; RupeeX
- *    nunca descarga kits ni perfiles de ningun servidor ajeno.
+ *    prod.keys, y la extrae a carpeta de dump (base/exefs + base/romfs,
+ *    o updates/<version>/ si manda la actualizacion).
+ * 2. Perfil oficial del juego: si ya esta en la carpeta del pack se usa
+ *    tal cual; si no, se descarga el kit firmado desde el servidor
+ *    estatico propio de RupeeX (repo rupeex/rupeex-kits), verificando la
+ *    firma ECDSA del indice y el SHA-256 del kit antes de instalarlo
+ *    ({@link KitDownloader}). Un kit es solo datos de perfil, sin codigo
+ *    ni nada derivado de tu copia; el pack se crea en el telefono desde
+ *    tu NSP/XCI.
  *
- * Con el dump extraido y el perfil local en su sitio, el pack queda
- * listo para el host generico (DM_PROFILE_PATH + DM_ROMFS).
+ * Con el dump extraido y el perfil en su sitio, el pack queda listo
+ * para el host generico (DM_PROFILE_PATH + DM_ROMFS).
  */
 public final class PackBuilder {
 
@@ -49,6 +52,7 @@ public final class PackBuilder {
             return 0;
         } catch (Exception e) {
             lastError = e.getMessage();
+            android.util.Log.e("RupeeX-Pack", "loadKeys fallo: " + lastError, e);
             return -1;
         }
     }
@@ -67,14 +71,19 @@ public final class PackBuilder {
                 if (t.kind == 0 && info.titleId == null) {
                     info.titleId = t.appId;
                     info.name = t.name;
+                    info.version = t.version;
                 }
-                if (t.kind == 1) info.maxUpdateVersion = 1;
+                if (t.kind == 1) {
+                    info.maxUpdateVersion = Math.max(info.maxUpdateVersion, t.version);
+                    if (t.version > 0) info.selector = "updates/" + t.version;
+                }
                 if (info.titleId == null) { info.titleId = t.appId; info.name = t.name; }
             }
             if (info.titleId == null || info.titleId.isEmpty()) return null;
             return info;
         } catch (Exception e) {
             lastError = e.getMessage();
+            android.util.Log.e("RupeeX-Pack", "probe fallo en " + file.getAbsolutePath() + ": " + lastError, e);
             return null;
         }
     }
@@ -97,20 +106,30 @@ public final class PackBuilder {
     }
 
     /**
-     * Exige el perfil RupeeX ya presente en la carpeta del pack
-     * (profile.bin en la raiz o en kit/, generado en tu PC con la
-     * herramienta propia). Nunca descarga nada de terceros.
+     * Asegura el perfil oficial de RupeeX en la carpeta del pack: lo usa
+     * si ya esta (profile.bin en la raiz o en kit/), y si no lo descarga
+     * firmado desde el servidor propio y lo instala en kit/. Si el titulo
+     * aun no tiene kit publicado, falla con un mensaje claro (el dump ya
+     * quedo extraido y se reintenta luego sin reextraer).
      */
-    public static void requireLocalKit(File packDir, Step step) throws Exception {
+    public static void ensureKit(File packDir, String titleId, Step step) throws Exception {
         if (PackLocator.profileOf(packDir) != null) {
             step.onStep("Perfil RupeeX ya presente", 1, 1);
             return;
         }
-        throw new Exception("El dump ya esta extraido, pero falta el perfil de este juego.\n"
-                + "RupeeX no descarga perfiles de terceros: generarlo en tu PC con la "
-                + "herramienta propia de RupeeX (scripts/pack_android.py sobre tu dump; "
-                + "carpeta android-pack) y copia profile.bin, kit/ y la carpeta exefs "
-                + "reescrita a:\n" + packDir.getAbsolutePath());
+        if (titleId == null || titleId.isEmpty())
+            throw new Exception("No se pudo identificar el juego para descargar su perfil oficial.");
+        step.onStep("Descargando el perfil oficial de RupeeX...", 0, -1);
+        boolean installed = KitDownloader.downloadAndInstall(packDir, titleId,
+                (label, done, total) -> step.onStep(label, done, total));
+        if (!installed) {
+            throw new Exception("Tu juego ya esta extraido, pero RupeeX aun no tiene "
+                    + "publicado el perfil oficial de este titulo.\n"
+                    + "Cuando salga, vuelve a Crear pack: se descarga solo y no hay "
+                    + "que reextraer tu copia.\n"
+                    + titleId);
+        }
+        step.onStep("Perfil descargado y verificado", 1, 1);
     }
 
     public static int firmwareFonts(String firmwareDir, String outDir) {

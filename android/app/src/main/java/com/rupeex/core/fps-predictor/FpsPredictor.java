@@ -21,6 +21,18 @@ public class FpsPredictor {
         public String description;
         /** Ruta real en disco del juego escaneado (null en juegos de ejemplo). */
         public String gamePath;
+        /** Tipo de fuente escaneada: "xci", "nsp", "folder" o "nup". */
+        public String sourceType = "";
+        /** Ruta del pack ya creado y listo (null si falta crearlo). */
+        public String packPath;
+        /** URI (SAF) tal cual la dio el escáner, para leer el archivo aunque
+         *  la app no tenga acceso directo por ruta al almacenamiento. */
+        public String sourceUri;
+
+        /** True si la fuente es un archivo .xci/.nsp sin convertir aun. */
+        public boolean isArchive() {
+            return "xci".equals(sourceType) || "nsp".equals(sourceType);
+        }
 
         public Prediction(String gameTitle, String titleId, GraphicsTier recommendedTier,
                           PerformanceLevel level, int estimatedMinFps, int estimatedMaxFps,

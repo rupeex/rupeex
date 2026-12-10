@@ -20,30 +20,44 @@ import java.nio.charset.StandardCharsets;
 import java.util.Locale;
 
 /**
- * "Crear pack" de RupeeX en el telefono, todo propio y sin descargas:
+ * "Crear pack" de RupeeX en el telefono:
  *
  * tu copia local (NSP/XCI/NCA) + tus prod.keys -> el importador de RupeeX
- * sondea el titulo y extrae el dump (base/exefs + base/romfs). El perfil
- * del juego (profile.bin + shaders) nunca se descarga de terceros: lo
- * genera la herramienta propia de RupeeX en tu PC y queda en la carpeta
- * del pack; con el dump extraido y el perfil en su sitio, el pack queda
- * listo para jugar con el host.
+ * sondea el titulo y extrae el dump (base/exefs + base/romfs, o
+ * updates/<version>/ si manda la actualizacion) mostrando un solo
+ * porcentaje global con tiempo estimado. El perfil oficial del juego se
+ * descarga firmado desde el servidor estatico propio de RupeeX
+ * (rupeex-kits) y se verifica antes de usarlo; si ya esta en la carpeta
+ * del pack, se usa tal cual. Con dump + perfil, el pack queda listo.
  */
 public class PackBuildActivity extends AppCompatActivity {
 
     private TextView tvStep;
+    private TextView tvPercent;
+    private TextView tvEta;
     private ProgressBar progress;
     private Button btnCancel;
     private Button btnPlay;
+    private Button btnDeleteSource;
     private Button btnBack;
+    private File sourceFile;
     private volatile boolean cancelled = false;
+    private volatile boolean working = true;
     private String playPath;
     private String playTitleId;
     private String playName;
 
+    // Etapas con su tramo del 0..100 para el porcentaje global y el ETA.
+    private volatile double stageStartPct;
+    private volatile double stageEndPct;
+    private volatile long stageStartMs;
+    private volatile long lastUiMs;
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        // La creacion tarda minutos: que la pantalla no se apague sola.
+        getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
 
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
@@ -63,9 +77,26 @@ public class PackBuildActivity extends AppCompatActivity {
         tvStep.setTextSize(15);
         LinearLayout.LayoutParams lpStep = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        lpStep.setMargins(0, 32, 0, 24);
+        lpStep.setMargins(0, 32, 0, 8);
         tvStep.setLayoutParams(lpStep);
         root.addView(tvStep);
+
+        tvPercent = new TextView(this);
+        tvPercent.setText("0%");
+        tvPercent.setTextColor(0xFFFFFFFF);
+        tvPercent.setTextSize(34);
+        tvPercent.setTypeface(tvPercent.getTypeface(), android.graphics.Typeface.BOLD);
+        root.addView(tvPercent);
+
+        tvEta = new TextView(this);
+        tvEta.setText("Tiempo estimado: calculando...");
+        tvEta.setTextColor(0xFF81D4FA);
+        tvEta.setTextSize(14);
+        LinearLayout.LayoutParams lpEta = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        lpEta.setMargins(0, 0, 0, 16);
+        tvEta.setLayoutParams(lpEta);
+        root.addView(tvEta);
 
         progress = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
         progress.setMax(1000);
@@ -90,6 +121,13 @@ public class PackBuildActivity extends AppCompatActivity {
             finish();
         });
         root.addView(btnPlay);
+
+        // Con el pack listo, el archivo original (.xci/.nsp) ya no hace falta:
+        // se ofrece borrarlo para liberar espacio (con confirmacion).
+        btnDeleteSource = makeButton("Borrar el archivo original y liberar espacio");
+        btnDeleteSource.setVisibility(View.GONE);
+        btnDeleteSource.setOnClickListener(v -> confirmDeleteSource());
+        root.addView(btnDeleteSource);
 
         btnBack = makeButton("Volver a la biblioteca");
         btnBack.setVisibility(View.GONE);
@@ -116,16 +154,56 @@ public class PackBuildActivity extends AppCompatActivity {
         return b;
     }
 
-    private void setStep(String label, long done, long total) {
+    /** Arranca una etapa: su avance (0..1) se mapea a [startPct, endPct] del total. */
+    private void beginStage(double startPct, double endPct, String label) {
+        stageStartPct = startPct;
+        stageEndPct = endPct;
+        stageStartMs = System.currentTimeMillis();
+        lastUiMs = 0;
+        showStage(label, startPct, -1);
+    }
+
+    /** Avance dentro de la etapa actual; frac < 0 = sin medida todavia. */
+    private void stageTick(String label, double frac) {
+        long now = System.currentTimeMillis();
+        if (frac >= 0 && frac < 1 && now - lastUiMs < 150) return;   // no saturar la UI
+        lastUiMs = now;
+        double pct = frac >= 0
+                ? stageStartPct + Math.min(1.0, frac) * (stageEndPct - stageStartPct)
+                : stageStartPct;
+        long etaMs = -1;
+        if (frac > 0.01) {
+            long elapsed = now - stageStartMs;
+            if (elapsed > 800) etaMs = Math.round(elapsed * (1.0 - frac) / frac);
+        }
+        showStage(label, pct, etaMs);
+    }
+
+    private void showStage(String label, double pct, long etaMs) {
+        final int p = (int) Math.round(Math.max(0, Math.min(100, pct)));
+        final String eta = etaMs >= 0
+                ? "Tiempo estimado restante: " + formatEta(etaMs)
+                : "Tiempo estimado: calculando...";
         runOnUiThread(() -> {
-            tvStep.setText(label);
-            if (total > 0) {
-                progress.setIndeterminate(false);
-                progress.setProgress((int) Math.min(1000, done * 1000 / total));
-            } else {
-                progress.setIndeterminate(true);
-            }
+            if (label != null && !label.isEmpty()) tvStep.setText(label);
+            tvPercent.setText(p + "%");
+            tvEta.setText(eta);
+            progress.setIndeterminate(false);
+            progress.setProgress(p * 10);
         });
+    }
+
+    private static String formatEta(long ms) {
+        long sec = Math.max(1, ms / 1000);
+        if (sec < 60) return "menos de 1 min";
+        long min = sec / 60;
+        if (min < 60) return "~\u2009" + min + " min";
+        return "~" + (min / 60) + " h " + (min % 60) + " min";
+    }
+
+    private void setStep(String label, long done, long total) {
+        if (total > 0) stageTick(label, (double) done / (double) total);
+        else stageTick(label, -1);
     }
 
     private PackBuilder.Step stepUi = (label, done, total) -> {
@@ -134,12 +212,24 @@ public class PackBuildActivity extends AppCompatActivity {
     };
 
     private void fail(String msg) {
+        working = false;
         runOnUiThread(() -> {
             tvStep.setText(msg);
+            tvEta.setText("");
             progress.setIndeterminate(false);
             btnCancel.setVisibility(View.GONE);
             btnBack.setVisibility(View.VISIBLE);
         });
+    }
+
+    @Override
+    public void onBackPressed() {
+        if (working) {
+            android.widget.Toast.makeText(this,
+                    "Espera a que termine, o pulsa Cancelar.", android.widget.Toast.LENGTH_LONG).show();
+            return;
+        }
+        super.onBackPressed();
     }
 
     private void build(String gamePath, String gameName) {
@@ -156,7 +246,7 @@ public class PackBuildActivity extends AppCompatActivity {
                 return;
             }
 
-            setStep("Leyendo tus claves...", 0, -1);
+            beginStage(0, 8, "Leyendo tus claves...");
             int kr = PackBuilder.loadKeys(keys);
             if (kr != 0) {
                 fail("Tus prod.keys no se pudieron leer.\n" + PackBuilder.lastError());
@@ -173,11 +263,13 @@ public class PackBuildActivity extends AppCompatActivity {
             String name = gameName;
             String selector = "base";
             if (isGameFile) {
-                setStep("Analizando tu copia del juego...", 0, -1);
+                setStep("Analizando tu copia del juego...", 1, 2);
                 PackBuilder.ProbeInfo probe = PackBuilder.probe(source);
                 if (probe == null || probe.titleId == null || probe.titleId.isEmpty()) {
+                    String detail = PackBuilder.lastError();
                     fail("No se pudo identificar el juego en:\n" + source.getName()
-                            + "\nRevisa que sean tus prod.keys correctas.");
+                            + (detail != null && !detail.isEmpty() ? "\n\nDetalle: " + detail : "")
+                            + "\n\nRevisa que sean tus prod.keys correctas (el archivo prod.keys, no el .zip).");
                     return;
                 }
                 titleId = probe.titleId;
@@ -208,7 +300,8 @@ public class PackBuildActivity extends AppCompatActivity {
             }
 
             if (isGameFile) {
-                setStep("Extrayendo tu copia con el importador RupeeX (esto tarda unos minutos)...", 0, -1);
+                beginStage(8, 88, "Extrayendo tu copia con el importador RupeeX... "
+                        + "(no cierres la app)");
                 int wr = PackBuilder.extractDump(source, packDir, stepUi);
                 if (wr != 0) {
                     fail("No se pudo extraer tu copia.\n" + PackBuilder.lastError());
@@ -217,9 +310,12 @@ public class PackBuildActivity extends AppCompatActivity {
                 if (cancelled) { fail("Creacion cancelada."); return; }
             }
 
-            // Perfil propio: nunca se descarga de terceros, debe estar ya en la carpeta
+            // Perfil oficial de RupeeX: si ya esta en la carpeta se usa; si
+            // no, se descarga firmado del servidor propio y se verifica.
+            File effectivePackDir = isGameFile ? packDir : source;
+            beginStage(88, 97, "Buscando el perfil oficial de RupeeX...");
             try {
-                PackBuilder.requireLocalKit(isGameFile ? packDir : source, stepUi);
+                PackBuilder.ensureKit(effectivePackDir, titleId, stepUi);
             } catch (Exception e) {
                 fail(e.getMessage());
                 return;
@@ -227,9 +323,9 @@ public class PackBuildActivity extends AppCompatActivity {
             if (cancelled) { fail("Creacion cancelada."); return; }
 
             // Registro del pack (selector del romfs para jugarlo luego)
-            File effectivePackDir = isGameFile ? packDir : source;
             try (FileOutputStream fos = new FileOutputStream(new File(effectivePackDir, "rupeex-pack.txt"))) {
                 String rec = "title_id=" + titleId + "\nselector=" + selector
+                        + "\nname=" + (name == null ? "" : name.replace("\n", " "))
                         + "\nsource=" + source.getAbsolutePath() + "\n";
                 fos.write(rec.getBytes(StandardCharsets.UTF_8));
             } catch (Exception ignored) {}
@@ -237,14 +333,22 @@ public class PackBuildActivity extends AppCompatActivity {
             playPath = effectivePackDir.getAbsolutePath();
             playTitleId = titleId;
             playName = name;
+            working = false;
+            if (isGameFile) sourceFile = source;
             final String readyName = name;
             final File readyPackDir = effectivePackDir;
+            final boolean canDelete = sourceFile != null && sourceFile.isFile();
             runOnUiThread(() -> {
-                tvStep.setText("Pack listo: " + readyName + "\n" + readyPackDir.getAbsolutePath());
+                tvStep.setText("Pack listo: " + readyName + "\n" + readyPackDir.getAbsolutePath()
+                        + "\n\nNota: todavia falta la libreria de shaders de este juego "
+                        + "(se genera con la herramienta RupeeX de PC); sin ella el juego no dibuja.");
+                tvPercent.setText("100%");
+                tvEta.setText("Listo para jugar");
                 progress.setIndeterminate(false);
                 progress.setProgress(1000);
                 btnCancel.setVisibility(View.GONE);
                 btnPlay.setVisibility(View.VISIBLE);
+                if (canDelete) btnDeleteSource.setVisibility(View.VISIBLE);
                 btnBack.setVisibility(View.VISIBLE);
             });
         } catch (RuntimeException e) {
@@ -254,18 +358,59 @@ public class PackBuildActivity extends AppCompatActivity {
         }
     }
 
+    /** Borra el .xci/.nsp original ya convertido en pack, con confirmacion. */
+    private void confirmDeleteSource() {
+        final File src = sourceFile;
+        if (src == null || !src.isFile()) return;
+        long mb = Math.round(src.length() / (1024.0 * 1024.0));
+        new android.app.AlertDialog.Builder(this)
+                .setTitle("Borrar el archivo original")
+                .setMessage("El pack ya quedo creado y listo para jugar.\n\n"
+                        + src.getName() + " (" + mb + " MB)\n\n"
+                        + "Si lo borras recuperas ese espacio. Esto no se puede deshacer: "
+                        + "para volver a crearlo necesitarias tu copia del juego otra vez.")
+                .setPositiveButton("Si, borrar", (d, w) -> new Thread(() -> {
+                    boolean ok = src.delete();
+                    final String msg = ok
+                            ? "Archivo original borrado. Liberados " + mb + " MB."
+                            : "No se pudo borrar el archivo (permiso del sistema). "
+                              + "Borralo desde tu explorador de archivos.";
+                    runOnUiThread(() -> {
+                        if (ok) btnDeleteSource.setVisibility(View.GONE);
+                        tvStep.setText(tvStep.getText() + "\n\n" + msg);
+                        android.widget.Toast.makeText(this, msg, android.widget.Toast.LENGTH_LONG).show();
+                    });
+                }).start())
+                .setNegativeButton("Dejarlo", null)
+                .show();
+    }
+
+    private boolean isAppPrivate(File dir) {
+        try {
+            String p = dir.getCanonicalPath();
+            return p.startsWith(getCacheDir().getCanonicalPath())
+                    || p.startsWith(getFilesDir().getCanonicalPath());
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
     /** Carpeta del pack: la de packs de Ajustes, junto a tu copia, o la interna de la app. */
     private File choosePackDir(File source, String titleId) {
         SharedPreferences prefs = getSharedPreferences(RupeeXSettingsActivity.PREFS_NAME, MODE_PRIVATE);
         String buildUri = prefs.getString(RupeeXSettingsActivity.PREF_BUILD_URI, null);
         String buildPosix = buildUri != null ? GameActivity.safToPosix(buildUri) : null;
 
-        File[] candidates = new File[3];
-        int i = 0;
-        if (buildPosix != null) candidates[i++] = new File(new File(buildPosix), titleId);
-        File parent = source.isDirectory() ? source.getParentFile() : source.getParentFile();
-        if (parent != null) candidates[i++] = new File(parent, titleId);
-        candidates[i] = new File(getExternalFilesDir("packs"), titleId);
+        java.util.List<File> candidates = new java.util.ArrayList<>();
+        if (buildPosix != null) candidates.add(new File(new File(buildPosix), titleId));
+        File parent = source.getParentFile();
+        File external = new File(getExternalFilesDir("packs"), titleId);
+        // Junto a tu copia si es almacenamiento visible; si la copia vive en
+        // la cache interna, primero la carpeta propia de packs (la cache la
+        // puede borrar el sistema y el pack se perderia).
+        if (parent != null && !isAppPrivate(parent)) candidates.add(new File(parent, titleId));
+        candidates.add(external);
+        if (parent != null && isAppPrivate(parent)) candidates.add(new File(parent, titleId));
 
         for (File c : candidates) {
             if (c == null) continue;
