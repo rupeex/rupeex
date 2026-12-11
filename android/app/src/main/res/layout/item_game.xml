@@ -7,15 +7,16 @@
     android:layout_marginBottom="12dp"
     android:layout_marginStart="4dp"
     android:layout_marginEnd="4dp"
-    android:padding="16dp">
+    android:padding="12dp">
 
-    <!-- Ícono del juego (placeholder con gradiente) -->
+    <!-- Portada del juego (descargada de la tienda publica de Nintendo, cache en el telefono) -->
     <ImageView
         android:id="@+id/iv_game_icon"
-        android:layout_width="72dp"
+        android:layout_width="104dp"
         android:layout_height="72dp"
         android:scaleType="centerCrop"
-        android:background="@drawable/ic_game_placeholder"
+        android:background="@drawable/wii_thumb_bg"
+        android:contentDescription="Portada del juego"
         app:layout_constraintTop_toTopOf="parent"
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintStart_toStartOf="parent" />
@@ -28,7 +29,7 @@
         android:layout_marginStart="16dp"
         android:layout_marginEnd="16dp"
         android:text="Nombre del juego"
-        android:textColor="@color/rupeex_white"
+        android:textColor="@color/wii_blue_dark"
         android:textSize="16sp"
         android:textStyle="bold"
         app:layout_constraintTop_toTopOf="parent"

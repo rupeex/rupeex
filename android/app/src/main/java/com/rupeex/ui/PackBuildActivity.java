@@ -69,18 +69,18 @@ public class PackBuildActivity extends AppCompatActivity {
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(64, 64, 64, 64);
-        root.setBackgroundColor(0xFF0A0A0A);
+        root.setBackgroundColor(0xFFE8EAED);
 
         TextView title = new TextView(this);
         title.setText("Crear pack en el telefono");
-        title.setTextColor(0xFFFFFFFF);
+        title.setTextColor(0xFF0073A8);
         title.setTextSize(22);
         title.setTypeface(title.getTypeface(), android.graphics.Typeface.BOLD);
         root.addView(title);
 
         tvStep = new TextView(this);
         tvStep.setText("Preparando...");
-        tvStep.setTextColor(0xFFB0BEC5);
+        tvStep.setTextColor(0xFF3F4750);
         tvStep.setTextSize(15);
         LinearLayout.LayoutParams lpStep = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
@@ -90,14 +90,14 @@ public class PackBuildActivity extends AppCompatActivity {
 
         tvPercent = new TextView(this);
         tvPercent.setText("0%");
-        tvPercent.setTextColor(0xFFFFFFFF);
+        tvPercent.setTextColor(0xFF0073A8);
         tvPercent.setTextSize(34);
         tvPercent.setTypeface(tvPercent.getTypeface(), android.graphics.Typeface.BOLD);
         root.addView(tvPercent);
 
         tvEta = new TextView(this);
         tvEta.setText("Tiempo estimado: calculando...");
-        tvEta.setTextColor(0xFF81D4FA);
+        tvEta.setTextColor(0xFF0096D6);
         tvEta.setTextSize(14);
         LinearLayout.LayoutParams lpEta = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
@@ -107,6 +107,7 @@ public class PackBuildActivity extends AppCompatActivity {
 
         progress = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
         progress.setMax(1000);
+        progress.setProgressTintList(android.content.res.ColorStateList.valueOf(0xFF0096D6));
         root.addView(progress);
 
         btnCancel = makeButton("Cancelar");
@@ -154,7 +155,7 @@ public class PackBuildActivity extends AppCompatActivity {
         Button b = new Button(this);
         b.setText(label);
         b.setTextColor(0xFFFFFFFF);
-        b.setBackgroundColor(0xFF0096D6);
+        b.setBackgroundResource(com.rupeex.R.drawable.wii_btn_blue);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         lp.setMargins(0, 24, 0, 0);
@@ -416,6 +417,8 @@ public class PackBuildActivity extends AppCompatActivity {
             final File readyPackDir = effectivePackDir;
             final boolean canDelete = sourceFile != null && sourceFile.isFile();
             runOnUiThread(() -> {
+                // Campanita de carga terminada del menu de RupeeX.
+                com.rupeex.core.ui.WiiSound.playReady(this);
                 tvStep.setText("Pack listo para jugar: " + readyName + "\n" + readyPackDir.getAbsolutePath()
                         + "\n\nModulos y shaders generados en este telefono desde tu copia; "
                         + "no se descargo nada derivado de tu juego.");

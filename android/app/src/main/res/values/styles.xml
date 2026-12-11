@@ -1,10 +1,23 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Tema principal de RupeeX -->
-    <style name="Theme.RupeeX" parent="Theme.MaterialComponents.DayNight.NoActionBar">
+    <!-- Tema principal de RupeeX: estilo menu de consola clasica (claro).
+         Siempre claro, tambien de noche: el fondo es el gris del menu y los
+         paneles son los canales blancos. -->
+    <style name="Theme.RupeeX" parent="Theme.MaterialComponents.Light.NoActionBar">
         <item name="colorPrimary">@color/rupeex_primary</item>
         <item name="colorPrimaryDark">@color/rupeex_primary_dark</item>
         <item name="colorAccent">@color/rupeex_accent</item>
         <item name="android:windowBackground">@color/rupeex_background</item>
+        <item name="android:textColorPrimary">@color/rupeex_text_primary</item>
+        <item name="android:textColorSecondary">@color/rupeex_text_secondary</item>
+        <item name="android:alertDialogTheme">@style/Theme.RupeeX.Dialog</item>
+    </style>
+
+    <!-- Dialogos: tarjeta blanca redondeada, botones azules como el resto del menu -->
+    <style name="Theme.RupeeX.Dialog" parent="ThemeOverlay.MaterialComponents.MaterialAlertDialog">
+        <item name="android:windowBackground">@drawable/wii_dialog_bg</item>
+        <item name="android:textColorPrimary">@color/rupeex_text_primary</item>
+        <item name="android:textColorSecondary">@color/rupeex_text_secondary</item>
+        <item name="colorAccent">@color/rupeex_primary</item>
     </style>
 </resources>

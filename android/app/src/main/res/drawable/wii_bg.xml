@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Fondo del menu estilo consola: degradado gris muy claro, arriba casi blanco,
+     abajo un poco mas oscuro, como la pantalla de canales clasica. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <gradient
+        android:angle="270"
+        android:startColor="#F7F8F9"
+        android:centerColor="#E8EAED"
+        android:endColor="#D8DDE3"
+        android:type="linear" />
+</shape>

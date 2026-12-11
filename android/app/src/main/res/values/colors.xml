@@ -1,18 +1,23 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Colores principales de RupeeX (tema Nintendo Switch: verde y azul) -->
-    <color name="rupeex_primary">#0096D6</color>      <!-- Azul Joy-Con -->
-    <color name="rupeex_primary_dark">#0078A8</color>
-    <color name="rupeex_accent">#00A651</color>      <!-- Verde Switch -->
-    <color name="rupeex_background">#0A0A0A</color>   <!-- Fondo oscuro -->
-    <color name="rupeex_surface">#1E1E1E</color>      <!-- Superficie tarjetas -->
-    <color name="rupeex_text_primary">#FFFFFF</color>
-    <color name="rupeex_text_secondary">#B0B0B0</color>
+    <!-- Paleta Wii de RupeeX: fondo gris claro de menu, paneles blancos (canales),
+         texto azul corporativo sobre blanco, estilo consola clasica 2006. -->
+    <color name="rupeex_primary">#0096D6</color>      <!-- Azul principal -->
+    <color name="rupeex_primary_dark">#0073A8</color>
+    <color name="rupeex_accent">#00A651</color>      <!-- Verde acento -->
+    <color name="rupeex_background">#E8EAED</color>   <!-- Gris claro del menu -->
+    <color name="rupeex_surface">#FFFFFF</color>      <!-- Paneles tipo canal -->
+    <color name="rupeex_text_primary">#2B2B2B</color>
+    <color name="rupeex_text_secondary">#6B7280</color>
+    <color name="wii_blue">#0096D6</color>
+    <color name="wii_blue_dark">#0073A8</color>
+    <color name="wii_border">#B7BEC7</color>
+    <color name="wii_grey_text">#6B7280</color>
 
     <!-- Colores de rendimiento -->
     <color name="perf_good">#00A651</color>    <!-- Verde: correrá bien -->
-    <color name="perf_fair">#FFB300</color>    <!-- Amarillo: regular -->
-    <color name="perf_struggle">#E60012</color> <!-- Rojo: difícil -->
+    <color name="perf_fair">#E8A33D</color>    <!-- Ambar: regular -->
+    <color name="perf_struggle">#D64545</color> <!-- Rojo: difícil -->
 
     <!-- Colores del sistema (para compatibilidad) -->
     <color name="rupeex_black">#000000</color>

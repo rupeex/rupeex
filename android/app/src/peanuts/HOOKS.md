@@ -1,12 +1,12 @@
 # Peanuts rebrand — hooks to apply
 
 None of these are applied. Each is a single line, to be added by hand (tag it `// PEANUTS` /
-`<!-- PEANUTS -->` per PEANUTS.md's convention) at the exact site named. See `BRANDING.md` for why each is
+`<!-- PEANUTS -->` per docs/historial-upstream.md's convention) at the exact site named. See `BRANDING.md` for why each is
 needed and what it's visible as.
 
 ## 1. Wire the `src/peanuts/res` overlay (`android/app/build.gradle`)
 
-Allowed hook site per PEANUTS.md ("`android/app/build.gradle` — applicationId / label"). Add one line inside
+Allowed hook site per docs/historial-upstream.md ("`android/app/build.gradle` — applicationId / label"). Add one line inside
 the existing `sourceSets { main { ... } }` block (right after the existing `res.srcDirs +=` line for the
 test/play badge, so the merge order is: main → variant-test/variant-play → peanuts, i.e. peanuts wins last),
 following the exact pattern upstream already uses to overlay `ic_launcher_badge*`:

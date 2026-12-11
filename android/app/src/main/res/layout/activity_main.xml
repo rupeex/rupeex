@@ -5,19 +5,38 @@
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/rupeex_background"
+    android:background="@drawable/wii_bg"
     tools:context=".RupeeXMainActivity">
 
-    <!-- Header de RupeeX -->
-    <com.google.android.material.appbar.MaterialToolbar
-        android:id="@+id/toolbar"
+    <!-- Header estilo menu de consola: barra blanca, titulo azul y reloj a la derecha -->
+    <FrameLayout
+        android:id="@+id/ll_header"
         android:layout_width="match_parent"
-        android:layout_height="?attr/actionBarSize"
-        android:background="@color/rupeex_primary"
-        app:title="RupeeX"
-        app:titleTextColor="@color/rupeex_white"
-        app:menu="@menu/menu_main"
-        app:layout_constraintTop_toTopOf="parent" />
+        android:layout_height="wrap_content"
+        app:layout_constraintTop_toTopOf="parent">
+
+        <com.google.android.material.appbar.MaterialToolbar
+            android:id="@+id/toolbar"
+            android:layout_width="match_parent"
+            android:layout_height="?attr/actionBarSize"
+            android:background="@color/rupeex_white"
+            app:title="RupeeX"
+            app:titleTextColor="@color/wii_blue_dark"
+            app:menu="@menu/menu_main" />
+
+        <TextView
+            android:id="@+id/tv_clock"
+            android:layout_width="wrap_content"
+            android:layout_height="match_parent"
+            android:layout_gravity="end|center_vertical"
+            android:layout_marginEnd="58dp"
+            android:gravity="center_vertical"
+            android:text="--:--"
+            android:textColor="@color/wii_blue_dark"
+            android:textSize="16sp"
+            android:textStyle="bold" />
+
+    </FrameLayout>
 
     <!-- Indicador del dispositivo detectado con botón de compartir -->
     <LinearLayout
@@ -26,7 +45,7 @@
         android:layout_height="wrap_content"
         android:layout_margin="16dp"
         android:orientation="horizontal"
-        app:layout_constraintTop_toBottomOf="@id/toolbar">
+        app:layout_constraintTop_toBottomOf="@id/ll_header">
 
         <TextView
             android:id="@+id/tv_device_info"
@@ -36,7 +55,7 @@
             android:padding="12dp"
             android:background="@drawable/bg_device_card"
             android:text="Detectando dispositivo..."
-            android:textColor="@color/rupeex_white"
+            android:textColor="@color/rupeex_text_primary"
             android:textSize="13sp" />
 
         <com.google.android.material.button.MaterialButton
@@ -90,7 +109,7 @@
         android:layout_marginStart="16dp"
         android:layout_marginTop="16dp"
         android:text="Tu biblioteca de juegos"
-        android:textColor="@color/rupeex_text_secondary"
+        android:textColor="@color/wii_blue_dark"
         android:textSize="18sp"
         android:textStyle="bold"
         app:layout_constraintTop_toBottomOf="@id/btn_create_from_file" />
@@ -103,7 +122,7 @@
         android:layout_marginEnd="16dp"
         android:layout_marginTop="2dp"
         android:text="Toca un juego: Jugar si esta listo, o Crear pack si falta"
-        android:textColor="#80FFFFFF"
+        android:textColor="#6B7280"
         android:textSize="12sp"
         app:layout_constraintTop_toBottomOf="@id/tv_library_title" />
 
@@ -187,7 +206,8 @@
         android:layout_height="wrap_content"
         android:layout_margin="16dp"
         android:src="@drawable/ic_add"
-        app:backgroundTint="@color/rupeex_accent"
+        app:backgroundTint="@color/rupeex_white"
+        app:tint="@color/rupeex_primary"
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintEnd_toEndOf="parent" />
 

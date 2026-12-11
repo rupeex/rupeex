@@ -2,7 +2,7 @@
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/rupeex_background">
+    android:background="@drawable/wii_bg">
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -14,8 +14,8 @@
             android:id="@+id/tv_donate_title"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="@string/donate_title"
-            android:textColor="@color/rupeex_text_primary"
+            android:text="Apoya a RupeeX"
+            android:textColor="@color/wii_blue_dark"
             android:textSize="24sp"
             android:textStyle="bold"
             android:gravity="center"
@@ -25,39 +25,76 @@
             android:id="@+id/tv_donate_subtitle"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="@string/donate_subtitle"
+            android:text="RupeeX es gratis para todos. Si te gusta, puedes invitar un café al desarrollo (opcional, sin cuenta Pro ni publicidad)."
             android:textColor="@color/rupeex_text_secondary"
             android:textSize="16sp"
             android:gravity="center"
-            android:layout_marginBottom="32dp"/>
+            android:layout_marginBottom="24dp"/>
 
+        <!-- PayPal -->
         <TextView
-            android:id="@+id/tv_donate_message"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="@string/donate_message"
+            android:text="PayPal"
+            android:textColor="@color/rupeex_text_primary"
+            android:textSize="18sp"
+            android:textStyle="bold"
+            android:layout_marginBottom="8dp"/>
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Donación a oswaldotorrees@gmail.com (se abre PayPal en el navegador o la app)."
             android:textColor="@color/rupeex_text_secondary"
             android:textSize="14sp"
-            android:gravity="center"
-            android:layout_marginBottom="32dp"/>
+            android:layout_marginBottom="12dp"/>
 
         <Button
             android:id="@+id/btn_paypal"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="@string/donate_paypal"
-            android:backgroundTint="@color/rupeex_primary"
+            android:text="Donar con PayPal"
+            android:background="@drawable/wii_btn_blue"
             android:textColor="@color/rupeex_white"
-            android:textSize="16sp"/>
+            android:textSize="16sp"
+            android:layout_marginBottom="28dp"/>
+
+        <!-- Binance Pay -->
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Binance Pay"
+            android:textColor="@color/rupeex_text_primary"
+            android:textSize="18sp"
+            android:textStyle="bold"
+            android:layout_marginBottom="8dp"/>
 
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="@string/donate_optional"
+            android:text="Envía por Binance Pay al ID 205791545 (ShadowNs). El botón copia el ID al portapapeles: pégalo en Binance Pay para enviar tu donación."
+            android:textColor="@color/rupeex_text_secondary"
+            android:textSize="14sp"
+            android:layout_marginBottom="12dp"/>
+
+        <Button
+            android:id="@+id/btn_binance"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Copiar mi ID de Binance Pay"
+            android:background="@drawable/wii_btn_blue"
+            android:textColor="@color/rupeex_white"
+            android:textSize="16sp"
+            android:layout_marginBottom="28dp"/>
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Gracias por apoyar RupeeX."
             android:textColor="@color/rupeex_text_secondary"
             android:textSize="12sp"
             android:gravity="center"
-            android:layout_marginTop="16dp"/>
+            android:layout_marginTop="4dp"/>
 
     </LinearLayout>
 </ScrollView>

@@ -2,7 +2,7 @@
 
 Peanuts Native is built on [Banana Native](https://git.eden-emu.dev/moceure/BananaNative) and adds a
 dual-screen companion (Eden Duo's package/runtime format) on the second display of a dual-screen Android handheld
-(developed on the AYN Thor). Full narrative status and the day-by-day log: `PEANUTS.md` at the repo root. Full
+(developed on the AYN Thor). Full narrative status and the day-by-day log: `docs/historial-upstream.md` at the repo root. Full
 contributor guide (prose): `peanuts/docs/CONTRIBUTING.md` beside this file.
 
 Peanuts Native is no longer synced from Banana Native: it was detached on 2026-12-02. No `PEANUTS` markers or
@@ -29,7 +29,7 @@ upstream edit rows are needed for new changes. Leave the `PEANUTS` comments alre
 
 ## Before touching anything
 
-1. Read `PEANUTS.md`'s code map and its latest status entries: know what's already verified and what's open.
+1. Read `docs/historial-upstream.md`'s code map and its latest status entries: know what's already verified and what's open.
 2. Identify which of these you're doing, since they're different jobs:
    - Getting a title running at all → a host problem; fix it in the host code where the bug is.
    - Fixing or completing a title's **profile** (`dm/games/<id>/`: `game.tsv`, shader tables, `patches.py`) → edit
@@ -101,6 +101,6 @@ upstream edit rows are needed for new changes. Leave the `PEANUTS` comments alre
 - A fact about one title (why its profile needs a key, a measured frame rate, a known gap) → that title's own note
   (`dm/games/<id>/README.md` if Banana Native has the convention there).
 - A general mechanism (true for every title) → the relevant doc in Banana Native's own `docs/reference/` if it's a
-  Banana Native-level fact, or `PEANUTS.md`'s status log
+  Banana Native-level fact, or `docs/historial-upstream.md`'s status log
   if it's Peanuts-specific and not yet stable enough for its own doc section.
 - Don't repeat a finding in two places — link to it.

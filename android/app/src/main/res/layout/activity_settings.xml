@@ -3,7 +3,7 @@
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/rupeex_background">
+    android:background="@drawable/wii_bg">
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -182,7 +182,7 @@
             android:layout_height="wrap_content"
             android:padding="16dp"
             android:background="@drawable/bg_device_card"
-            android:textColor="@color/rupeex_white"
+            android:textColor="@color/rupeex_text_primary"
             android:textSize="14sp"
             android:layout_marginBottom="24dp"/>
 
@@ -611,7 +611,7 @@
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="RupeeX es un proyecto gratuito y de código abierto. Basado en tecnología de compatibilidad nativa para Android.\n\nTotalmente gratuito. Donaciones opcionales vía PayPal.\n\nNo incluye código, firmware ni claves de Nintendo. El usuario debe proporcionar sus propios dumps de juegos y claves desde su propia consola."
+            android:text="RupeeX es un proyecto gratuito y de código abierto. Basado en tecnología de compatibilidad nativa para Android.\n\nTotalmente gratuito. Donaciones opcionales vía PayPal o Binance Pay (botón Corazón en el menú principal).\n\nNo incluye código, firmware ni claves de Nintendo. El usuario debe proporcionar sus propios dumps de juegos y claves desde su propia consola."
             android:textColor="@color/rupeex_text_secondary"
             android:textSize="14sp"
             android:layout_marginBottom="32dp"/>

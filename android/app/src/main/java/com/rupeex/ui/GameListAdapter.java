@@ -11,6 +11,7 @@ import androidx.annotation.NonNull;
 import androidx.recyclerview.widget.RecyclerView;
 
 import com.rupeex.R;
+import com.rupeex.core.cover.CoverArt;
 import com.rupeex.core.fps.predictor.FpsPredictor.Prediction;
 
 import java.util.List;
@@ -81,6 +82,9 @@ public class GameListAdapter extends RecyclerView.Adapter<GameListAdapter.GameVi
         }
         holder.itemView.setBackgroundResource(bgRes);
 
+        // Portada descargada de la tienda publica (o cacheada en el telefono)
+        CoverArt.loadInto(holder.ivGameIcon, p.titleId, p.gameTitle);
+
         // Click en el juego
         holder.itemView.setOnClickListener(v -> {
             if (clickListener != null) {
@@ -118,6 +122,16 @@ public class GameListAdapter extends RecyclerView.Adapter<GameListAdapter.GameVi
             tvRecommendedTier = itemView.findViewById(R.id.tv_recommended_tier);
             tvFpsRange = itemView.findViewById(R.id.tv_fps_range);
             ivGameIcon = itemView.findViewById(R.id.iv_game_icon);
+            // Esquinas redondeadas de la miniatura, como un canal mas.
+            if (android.os.Build.VERSION.SDK_INT >= 29) {
+                ivGameIcon.setOutlineProvider(new android.view.ViewOutlineProvider() {
+                    @Override
+                    public void getOutline(View view, android.graphics.Outline outline) {
+                        outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), 28f);
+                    }
+                });
+                ivGameIcon.setClipToOutline(true);
+            }
         }
     }
 }

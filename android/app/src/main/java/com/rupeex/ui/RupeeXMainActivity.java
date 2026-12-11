@@ -116,6 +116,23 @@ public class RupeeXMainActivity extends AppCompatActivity implements GameListAda
             toolbar.setOnMenuItemClickListener(item -> onOptionsItemSelected(item));
         }
 
+        // Reloj del menu (arriba a la derecha, como la pantalla de canales clasica).
+        final android.widget.TextView tvClock = findViewById(R.id.tv_clock);
+        if (tvClock != null) {
+            final android.os.Handler clockHandler = new android.os.Handler(android.os.Looper.getMainLooper());
+            final Runnable clockTick = new Runnable() {
+                @Override
+                public void run() {
+                    try {
+                        tvClock.setText(new java.text.SimpleDateFormat("HH:mm",
+                                java.util.Locale.getDefault()).format(new java.util.Date()));
+                    } catch (Exception ignored) {}
+                    clockHandler.postDelayed(this, 20000);
+                }
+            };
+            clockTick.run();
+        }
+
         try {
             DeviceDetector detector = new DeviceDetector(this);
             deviceInfo = detector.detect();
@@ -223,7 +240,7 @@ public class RupeeXMainActivity extends AppCompatActivity implements GameListAda
                 b.setTextColor(0xFFFFFFFF);
             } else {
                 b.setBackgroundTintList(android.content.res.ColorStateList.valueOf(0x00000000));
-                b.setTextColor(0xFFB0BEC5);
+                b.setTextColor(0xFF0073A8);
             }
         }
     }
@@ -533,7 +550,7 @@ public class RupeeXMainActivity extends AppCompatActivity implements GameListAda
         final boolean[] copyCancelled = {false};
         android.widget.TextView dlgMsg = new android.widget.TextView(this);
         dlgMsg.setText("Juego elegido\n\nLeyendo tu archivo...\n(No cierres la app)");
-        dlgMsg.setTextColor(0xFFFFFFFF);
+        dlgMsg.setTextColor(0xFF2B2B2B);
         dlgMsg.setTextSize(15);
         int pad = (int) (24 * getResources().getDisplayMetrics().density);
         dlgMsg.setPadding(pad, pad, pad, pad);
@@ -636,6 +653,7 @@ public class RupeeXMainActivity extends AppCompatActivity implements GameListAda
 
     @Override
     public void onGameClick(Prediction prediction) {
+        com.rupeex.core.ui.WiiSound.click(this);
         boolean ready = prediction.packPath != null
                 && com.rupeex.core.pack.PackLocator.isReady(new File(prediction.packPath));
         String state = ready ? "Listo para jugar" : "Falta crear el pack en el telefono";
@@ -701,7 +719,7 @@ public class RupeeXMainActivity extends AppCompatActivity implements GameListAda
     private void showContents(Prediction prediction) {
         android.widget.TextView loading = new android.widget.TextView(this);
         loading.setText("Leyendo el contenido de tu juego...\n(solo cabeceras, es rapido)");
-        loading.setTextColor(0xFFFFFFFF);
+        loading.setTextColor(0xFF2B2B2B);
         loading.setTextSize(15);
         int pad = (int) (24 * getResources().getDisplayMetrics().density);
         loading.setPadding(pad, pad, pad, pad);
@@ -719,7 +737,7 @@ public class RupeeXMainActivity extends AppCompatActivity implements GameListAda
                 progress.dismiss();
                 android.widget.TextView tv = new android.widget.TextView(this);
                 tv.setText(full);
-                tv.setTextColor(0xFFFFFFFF);
+                tv.setTextColor(0xFF2B2B2B);
                 tv.setTextSize(14);
                 tv.setPadding(pad, pad, pad, pad);
                 android.widget.ScrollView sv = new android.widget.ScrollView(this);
