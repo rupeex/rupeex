@@ -194,21 +194,69 @@
         android:clipToPadding="false"
         android:overScrollMode="never"
         app:layout_constraintTop_toBottomOf="@id/tab_scroll"
-        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintBottom_toTopOf="@id/bar_bottom"
         app:layout_constraintLeft_toLeftOf="parent"
         app:layout_constraintRight_toRightOf="parent"
         tools:listitem="@layout/item_game" />
 
-    <!-- Botón flotante de acción (Añadir juego / Escanear) -->
-    <com.google.android.material.floatingactionbutton.FloatingActionButton
-        android:id="@+id/fab_add_game"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_margin="16dp"
-        android:src="@drawable/ic_add"
-        app:backgroundTint="@color/rupeex_white"
-        app:tint="@color/rupeex_primary"
+    <!-- Barra inferior estilo consola: Ajustes siempre visible, filtro de la
+         biblioteca, cambio de vista (lista/cuadrícula) y donaciones. -->
+    <LinearLayout
+        android:id="@+id/bar_bottom"
+        android:layout_width="match_parent"
+        android:layout_height="64dp"
+        android:background="#3A4048"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingStart="8dp"
+        android:paddingEnd="8dp"
         app:layout_constraintBottom_toBottomOf="parent"
-        app:layout_constraintEnd_toEndOf="parent" />
+        app:layout_constraintLeft_toLeftOf="parent"
+        app:layout_constraintRight_toRightOf="parent">
+
+        <Button
+            android:id="@+id/btn_bar_settings"
+            android:layout_width="0dp"
+            android:layout_height="44dp"
+            android:layout_weight="1"
+            android:layout_marginEnd="6dp"
+            android:background="@drawable/wii_btn_blue"
+            android:text="Ajustes"
+            android:textColor="@color/rupeex_white"
+            android:textSize="14sp"/>
+
+        <Button
+            android:id="@+id/btn_bar_filter"
+            android:layout_width="0dp"
+            android:layout_height="44dp"
+            android:layout_weight="1.4"
+            android:layout_marginEnd="6dp"
+            android:background="@drawable/wii_btn_blue"
+            android:text="Filtro"
+            android:textColor="@color/rupeex_white"
+            android:textSize="13sp"/>
+
+        <Button
+            android:id="@+id/btn_bar_view"
+            android:layout_width="0dp"
+            android:layout_height="44dp"
+            android:layout_weight="1.2"
+            android:layout_marginEnd="6dp"
+            android:background="@drawable/wii_btn_blue"
+            android:text="Vista: Lista"
+            android:textColor="@color/rupeex_white"
+            android:textSize="13sp"/>
+
+        <Button
+            android:id="@+id/btn_bar_donate"
+            android:layout_width="0dp"
+            android:layout_height="44dp"
+            android:layout_weight="1"
+            android:background="@drawable/wii_btn_blue"
+            android:text="Donar"
+            android:textColor="@color/rupeex_white"
+            android:textSize="14sp"/>
+
+    </LinearLayout>
 
 </androidx.constraintlayout.widget.ConstraintLayout>

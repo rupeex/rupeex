@@ -182,6 +182,11 @@ public final class CoverArt {
         return null;
     }
 
+    /** Descarga publica generica (misma ruta que usan las portadas). */
+    public static byte[] fetchPublic(String url, int maxBytes) {
+        return fetch(url, maxBytes);
+    }
+
     private static byte[] fetch(String url, int maxBytes) {
         HttpURLConnection c = null;
         try {

@@ -1189,6 +1189,7 @@ public final class RupeeXImporter {
         String program = "";
         String control = "";
         String data = "";
+        final List<String> datas = new ArrayList<>();   // todos los NCA de datos (tipo 2)
         // Contenedor y archivo de origen: en un grupo de archivos sueltos, cada
         // titulo vive en su propio NSP/XCI y su programa se abre desde ahi (el
         // parche BKTR de la actualizacion lee la base de OTRO contenedor igual:
@@ -1274,6 +1275,7 @@ public final class RupeeXImporter {
                 if (ct == 1 && t.program.isEmpty()) t.program = id;
                 else if (ct == 3 && t.control.isEmpty()) t.control = id;
                 else if (ct == 2 && t.data.isEmpty()) t.data = id;
+                if (ct == 2) t.datas.add(id);
             }
             out.add(t);
         }
@@ -1443,19 +1445,50 @@ public final class RupeeXImporter {
         }
     }
 
-    /** Si el RomFS de la actualizacion es un parche BKTR, lo enlaza con el de la base. */
-    private static void linkPatchIfNeeded(Nca baseProg, Nca updProg) throws ImportException {
-        Section urom = updProg.findSection(FS_ROMFS);
-        if (urom == null || urom.cryptType != 4) return;
-        if (baseProg == null)
-            throw new ImportException("La actualizacion parchea el RomFS de la base y falta el programa base (trae tambien el archivo NSP/XCI de la version base)");
-        Section brom = baseProg.findSection(FS_ROMFS);
-        if (brom == null)
-            throw new ImportException("La actualizacion parchea el RomFS, pero el programa base no trae RomFS legible");
+    /**
+     * NCA que trae el RomFS de un titulo: normalmente el programa, pero hay
+     * juegos (Batman: Arkham City entre ellos) que lo guardan en un NCA de
+     * datos (CNMT tipo 2). Sin esto, el parche BKTR de la actualizacion no
+     * encuentra base legible aunque el archivo base este completo.
+     */
+    private Nca romfsSourceNca(MetaTitle meta, Nca prog) {
+        if (prog != null && prog.findSection(FS_ROMFS) != null) return prog;
+        if (meta == null) return prog;
         try {
-            updProg.setPatchBase(urom, baseProg, brom);
+            for (String dn : meta.datas) {
+                Nca n = openNcaByName(meta.container, dn);
+                if (n != null && n.findSection(FS_ROMFS) != null) return n;
+            }
+            // Respaldo: cualquier NCA del mismo contenedor y titulo con RomFS.
+            long want = prog != null ? (prog.titleId & ~0xFFFL) : parseHex16(meta.titleIdHex);
+            for (Entry e : meta.container.entries) {
+                if (!e.name.toLowerCase(Locale.ROOT).endsWith(".nca")) continue;
+                if (prog != null && e.name.equalsIgnoreCase(prog.entry.name)) continue;
+                try {
+                    Nca n = openNca(meta.container, e);
+                    if (n.contentType == CT_CONTROL) continue;
+                    if (want != 0 && (n.titleId & ~0xFFFL) != want) continue;
+                    if (n.findSection(FS_ROMFS) != null) return n;
+                } catch (Exception ignored) {}
+            }
+        } catch (Exception ignored) {}
+        return prog;
+    }
+
+    /** Si el RomFS de la actualizacion es un parche BKTR, lo enlaza con el de la base. */
+    private static void linkPatchIfNeeded(Nca baseRom, Nca updRomOwner) throws ImportException {
+        if (updRomOwner == null) return;
+        Section urom = updRomOwner.findSection(FS_ROMFS);
+        if (urom == null || urom.cryptType != 4) return;
+        Section brom = baseRom != null ? baseRom.findSection(FS_ROMFS) : null;
+        if (baseRom == null || brom == null)
+            throw new ImportException("La actualizacion parchea el RomFS, pero de la base no se encontro "
+                    + "un RomFS legible (se busco en su programa y en sus NCA de datos). "
+                    + "Trae tambien el archivo NSP/XCI de la version base completo");
+        try {
+            updRomOwner.setPatchBase(urom, baseRom, brom);
         } catch (IOException ioe) {
-            throw new ImportException(updProg.entry.name + ": error leyendo las tablas del parche (" + ioe.getMessage() + ")");
+            throw new ImportException(updRomOwner.entry.name + ": error leyendo las tablas del parche (" + ioe.getMessage() + ")");
         }
     }
 
@@ -1496,13 +1529,16 @@ public final class RupeeXImporter {
         }
         Nca baseProg = baseMeta != null ? openNcaByName(baseMeta.container, baseMeta.program) : null;
         Nca updProg = updMeta != null ? openNcaByName(updMeta.container, updMeta.program) : null;
+        // El RomFS puede vivir en un NCA de datos (juegos como Batman: Arkham City).
+        Nca baseRom = baseMeta != null ? romfsSourceNca(baseMeta, baseProg) : null;
+        Nca updRom = updMeta != null ? romfsSourceNca(updMeta, updProg) : null;
         ExtractResult result = new ExtractResult();
         result.titleId = appId;
         if (updProg != null) {
             result.version = updMeta.version;
-            linkPatchIfNeeded(baseProg, updProg);
+            linkPatchIfNeeded(baseRom, updRom != null ? updRom : updProg);
             File dest = new File(new File(gameDir, "updates"), String.valueOf(updMeta.version));
-            extractProgram(updProg, dest, progress);
+            extractProgram(updProg, updRom, dest, progress);
             if (updProg.findSection(FS_PFS0) == null && baseProg != null) {
                 // La actualizacion no trae ExeFS propio: el de la base completa el dump.
                 Section bexe = baseProg.findSection(FS_PFS0);
@@ -1528,7 +1564,7 @@ public final class RupeeXImporter {
         if (baseProg == null)
             throw new ImportException("No se encontro el programa del juego en " + baseMeta.sourceFile.getName());
         result.version = baseMeta.version;
-        extractProgram(baseProg, new File(gameDir, "base"), progress);
+        extractProgram(baseProg, baseRom, new File(gameDir, "base"), progress);
         result.baseDone = true;
         result.name = controlName(baseMeta.container, baseMeta);
         extractDlcs(metas, appId, gameDir, progress, result);
@@ -1593,18 +1629,26 @@ public final class RupeeXImporter {
             try {
                 Nca prog = openNcaByName(chosen.container, chosen.program);
                 Nca use = prog != null && prog.findSection(FS_ROMFS) != null ? prog : null;
-                if (use == null && chosen.data != null && !chosen.data.isEmpty()) {
-                    Nca dn = openNcaByName(chosen.container, chosen.data);
-                    if (dn != null && dn.findSection(FS_ROMFS) != null) use = dn;
+                if (use == null) {
+                    for (String dn : chosen.datas) {
+                        Nca cand = openNcaByName(chosen.container, dn);
+                        if (cand != null && cand.findSection(FS_ROMFS) != null) { use = cand; break; }
+                    }
+                }
+                if (use == null) {
+                    Nca cand = romfsSourceNca(chosen, prog);
+                    if (cand != null && cand.findSection(FS_ROMFS) != null) use = cand;
                 }
                 if (use == null) {
                     result.addWarning("DLC " + dlcId + " sin RomFS legible en " + chosen.sourceFile.getName() + ": omitido");
                     continue;
                 }
-                if (use == prog) {
+                {
                     Nca dlcBaseProg = dlcBase != null && dlcBase != chosen
                             ? openNcaByName(dlcBase.container, dlcBase.program) : null;
-                    linkPatchIfNeeded(dlcBaseProg, prog);
+                    Nca dlcBaseRom = dlcBase != null && dlcBase != chosen
+                            ? romfsSourceNca(dlcBase, dlcBaseProg) : null;
+                    linkPatchIfNeeded(dlcBaseRom, use);
                 }
                 File dest = new File(new File(gameDir, "aoc"), String.valueOf(index));
                 if (extractRomfsTree(use, dest, progress)) {
@@ -1634,11 +1678,18 @@ public final class RupeeXImporter {
     }
 
     private void extractProgram(Nca n, File destBase, Progress progress) throws ImportException {
+        extractProgram(n, n, destBase, progress);
+    }
+
+    /** Como extractProgram, pero el arbol RomFS se lee de romfsNca (puede ser un
+     *  NCA de datos distinto del programa; null = el propio programa). */
+    private void extractProgram(Nca n, Nca romfsNca, File destBase, Progress progress) throws ImportException {
         try {
             Section exe = n.findSection(FS_PFS0);
-            Section rom = n.findSection(FS_ROMFS);
+            Nca romOwner = romfsNca != null ? romfsNca : n;
+            Section rom = romOwner.findSection(FS_ROMFS);
             Node exeTree = exe != null ? pfs0Tree(n, exe) : null;
-            Node romTree = rom != null ? romfsTree(n, rom) : null;
+            Node romTree = rom != null ? romfsTree(romOwner, rom) : null;
             extractTotal += treeBytes(exeTree) + treeBytes(romTree);
             if (exeTree != null) {
                 File exefs = new File(destBase, "exefs");

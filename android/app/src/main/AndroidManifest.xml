@@ -41,6 +41,11 @@
             android:parentActivityName="com.rupeex.ui.RupeeXMainActivity" />
 
         <activity
+            android:name="com.rupeex.ui.GameDetailActivity"
+            android:exported="false"
+            android:parentActivityName="com.rupeex.ui.RupeeXMainActivity" />
+
+        <activity
             android:name="com.rupeex.ui.PackBuildActivity"
             android:exported="false"
             android:parentActivityName="com.rupeex.ui.RupeeXMainActivity" />

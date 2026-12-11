@@ -6,7 +6,10 @@
 # nvn headers the shader chain digests, dm/games' helpers): the phone's embedded CPython runs them unchanged
 # (pack_android.py --in-process, shader_split.py, vk_android_build.py, patch_nso.py and everything they import).
 # A game's profile tables are NOT here: they come from the game's signed RupeeX kit (rupeex-kits), copied over
-# dm/games/<title ID>/ at pack time, so this zip stays game-independent.
+# dm/games/<title ID>/ at pack time, so this zip stays game-independent for data. Per-profile CODE does travel
+# here ('dm/games/*/*.py', the rewriter's patches.py of each game): kits are data-only by rule, and patch_nso.py
+# loads patches.py from ../games/*/patches.py beside itself, so without them the phone's rewrite of those
+# games would silently run unpatched.
 #
 # python.zip is the staged CPython home (lib/python3.14/... with site-packages capstone and lz4), as
 # android/ondevice/build.sh / the pack-stage workflow make it.
@@ -45,6 +48,7 @@ def tool_files(repo):
         'dm/gfx/tools/vk_android_spv_native/*.h',
         'dm/gfx/nvn/*.h',
         'dm/games/*.py',
+        'dm/games/*/*.py',   # per-profile rewriter code (patches.py): travels in the APK, never in a kit
         'dm/peanuts/**/*.py',   # pack_android.py's rewrite reuse and friends (dm/peanuts/reuse/)
     ]
     out = []

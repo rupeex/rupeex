@@ -1,0 +1,248 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Ficha de un juego estilo canal: portada grande arriba, datos de la tienda
+     publica (descripcion, genero, jugadores, valoracion, año, desarrolladora)
+     y las acciones Jugar / Crear pack / Ver contenido. -->
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/wii_bg">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:padding="20dp">
+
+        <ImageView
+            android:id="@+id/iv_cover_big"
+            android:layout_width="match_parent"
+            android:layout_height="210dp"
+            android:scaleType="centerCrop"
+            android:background="@drawable/wii_thumb_bg"
+            android:contentDescription="Portada del juego"
+            android:layout_marginBottom="14dp"/>
+
+        <TextView
+            android:id="@+id/tv_detail_title"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Juego"
+            android:textColor="@color/wii_blue_dark"
+            android:textSize="25sp"
+            android:textStyle="bold"/>
+
+        <TextView
+            android:id="@+id/tv_detail_id"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="ID: —"
+            android:textColor="@color/rupeex_text_secondary"
+            android:textSize="13sp"
+            android:layout_marginBottom="8dp"/>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:layout_marginBottom="16dp">
+
+            <TextView
+                android:id="@+id/tv_perf_pill"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:paddingStart="12dp"
+                android:paddingEnd="12dp"
+                android:paddingTop="5dp"
+                android:paddingBottom="5dp"
+                android:background="@drawable/bg_perf_pill"
+                android:text="[OK] "
+                android:textSize="14sp"
+                android:textStyle="bold"/>
+
+            <TextView
+                android:id="@+id/tv_detail_fps"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="12dp"
+                android:gravity="center_vertical"
+                android:text="FPS: —"
+                android:textColor="@color/rupeex_text_secondary"
+                android:textSize="14sp"/>
+
+        </LinearLayout>
+
+        <TextView
+            android:id="@+id/tv_meta_loading"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Leyendo la ficha publica del juego..."
+            android:textColor="@color/wii_blue_dark"
+            android:textSize="14sp"
+            android:textStyle="italic"
+            android:layout_marginBottom="8dp"/>
+
+        <TextView
+            android:id="@+id/tv_desc"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text=""
+            android:textColor="@color/rupeex_text_primary"
+            android:textSize="15sp"
+            android:lineSpacingMultiplier="1.25"
+            android:layout_marginBottom="18dp"/>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="@drawable/wii_channel"
+            android:orientation="vertical"
+            android:padding="16dp"
+            android:layout_marginBottom="18dp">
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Genero"
+                android:textColor="@color/rupeex_text_secondary"
+                android:textSize="12sp"
+                android:textStyle="bold"/>
+            <TextView
+                android:id="@+id/tv_genre"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="—"
+                android:textColor="@color/rupeex_text_primary"
+                android:textSize="16sp"
+                android:layout_marginBottom="10dp"/>
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Modo de juego"
+                android:textColor="@color/rupeex_text_secondary"
+                android:textSize="12sp"
+                android:textStyle="bold"/>
+            <TextView
+                android:id="@+id/tv_players"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="—"
+                android:textColor="@color/rupeex_text_primary"
+                android:textSize="16sp"
+                android:layout_marginBottom="10dp"/>
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Valoracion"
+                android:textColor="@color/rupeex_text_secondary"
+                android:textSize="12sp"
+                android:textStyle="bold"/>
+            <TextView
+                android:id="@+id/tv_rating"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="—"
+                android:textColor="@color/rupeex_text_primary"
+                android:textSize="16sp"
+                android:layout_marginBottom="10dp"/>
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Año de salida"
+                android:textColor="@color/rupeex_text_secondary"
+                android:textSize="12sp"
+                android:textStyle="bold"/>
+            <TextView
+                android:id="@+id/tv_year"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="—"
+                android:textColor="@color/rupeex_text_primary"
+                android:textSize="16sp"
+                android:layout_marginBottom="10dp"/>
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Desarrolladora"
+                android:textColor="@color/rupeex_text_secondary"
+                android:textSize="12sp"
+                android:textStyle="bold"/>
+            <TextView
+                android:id="@+id/tv_developer"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="—"
+                android:textColor="@color/rupeex_text_primary"
+                android:textSize="16sp"
+                android:layout_marginBottom="10dp"/>
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Peso segun la tienda"
+                android:textColor="@color/rupeex_text_secondary"
+                android:textSize="12sp"
+                android:textStyle="bold"/>
+            <TextView
+                android:id="@+id/tv_file_size"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="—"
+                android:textColor="@color/rupeex_text_primary"
+                android:textSize="16sp"/>
+        </LinearLayout>
+
+        <Button
+            android:id="@+id/btn_detail_play"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Jugar"
+            android:background="@drawable/wii_btn_blue"
+            android:textColor="@color/rupeex_white"
+            android:textSize="17sp"
+            android:layout_marginBottom="10dp"/>
+
+        <Button
+            android:id="@+id/btn_detail_create"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Crear pack en el telefono"
+            android:background="@drawable/wii_btn_blue"
+            android:textColor="@color/rupeex_white"
+            android:textSize="17sp"
+            android:layout_marginBottom="10dp"/>
+
+        <Button
+            android:id="@+id/btn_detail_contents"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Ver contenido (actualizaciones y DLC)"
+            android:background="@drawable/wii_btn_blue"
+            android:textColor="@color/rupeex_white"
+            android:textSize="16sp"
+            android:layout_marginBottom="10dp"/>
+
+        <Button
+            android:id="@+id/btn_detail_back"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Volver a la biblioteca"
+            android:background="@drawable/wii_btn_blue"
+            android:textColor="@color/rupeex_white"
+            android:textSize="16sp"
+            android:layout_marginBottom="24dp"/>
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Datos de la ficha publica de la tienda de Nintendo. Nintendo es marca de Nintendo; RupeeX no usa sus imagenes ni sonidos oficiales."
+            android:textColor="@color/rupeex_text_secondary"
+            android:textSize="11sp"
+            android:gravity="center"
+            android:layout_marginBottom="16dp"/>
+
+    </LinearLayout>
+</ScrollView>

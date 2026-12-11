@@ -15,6 +15,7 @@ import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.recyclerview.widget.GridLayoutManager;
+import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
 import com.rupeex.core.device.detector.DeviceDetector;
@@ -66,6 +67,13 @@ public class RupeeXMainActivity extends AppCompatActivity implements GameListAda
     private int currentTab = 0;
     private boolean firstResume = true;
 
+    // Barra inferior estilo consola + vista de la biblioteca (lista/cuadrícula).
+    private android.widget.Button btnBarFilter;
+    private android.widget.Button btnBarView;
+    private boolean gridView = false;
+    // Accion que pide la ficha del juego al volver (contents:<id> / create:<id>).
+    private String pendingAction = null;
+
     private final ActivityResultLauncher<Intent> folderPickerLauncher =
             registerForActivityResult(new ActivityResultContracts.StartActivityForResult(), result -> {
                 if (result.getResultCode() == Activity.RESULT_OK && result.getData() != null) {
@@ -108,6 +116,8 @@ public class RupeeXMainActivity extends AppCompatActivity implements GameListAda
         tvLibraryTitle = findViewById(R.id.tv_library_title);
         tvLibraryHint = findViewById(R.id.tv_library_hint);
         setupTabs();
+        setupBottomBar();
+        handlePendingIntent(getIntent());
 
         // El MaterialToolbar del layout necesita su listener explicito:
         // sin el, los botones Ajustes/Donar de la barra no responden.
@@ -153,9 +163,9 @@ public class RupeeXMainActivity extends AppCompatActivity implements GameListAda
             fpsPredictor = null;
         }
 
-        // Configurar RecyclerView
+        // Configurar RecyclerView (lista por defecto; la barra inferior cambia a cuadrícula)
         gamesRecyclerView = findViewById(R.id.rv_games);
-        gamesRecyclerView.setLayoutManager(new GridLayoutManager(this, 1));
+        gamesRecyclerView.setLayoutManager(new LinearLayoutManager(this));
 
         // Botón compartir dispositivo
         View btnShare = findViewById(R.id.btn_share_device);
@@ -203,6 +213,128 @@ public class RupeeXMainActivity extends AppCompatActivity implements GameListAda
         if (savedUri != null) loadGamesFromFolder(Uri.parse(savedUri));
     }
 
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        handlePendingIntent(intent);
+    }
+
+    /** Acciones que llegan de la ficha del juego (ver contenido / crear pack). */
+    private void handlePendingIntent(Intent intent) {
+        if (intent == null) return;
+        String p = intent.getStringExtra("pending_action");
+        if (p != null && !p.isEmpty()) {
+            pendingAction = p;
+            processPendingAction();
+        }
+    }
+
+    private void processPendingAction() {
+        if (pendingAction == null || pendingAction.isEmpty()) return;
+        String p = pendingAction;
+        int sep = p.indexOf(':');
+        if (sep < 0) { pendingAction = null; return; }
+        String action = p.substring(0, sep);
+        String tid = p.substring(sep + 1);
+        Prediction found = findPredictionById(tid);
+        if (found == null) return; // aun escaneando: se reintenta al cargar la biblioteca
+        pendingAction = null;
+        if ("contents".equals(action)) showContents(found);
+        else if ("create".equals(action)) openCreate(found);
+    }
+
+    private Prediction findPredictionById(String tid) {
+        if (tid == null || tid.isEmpty()) return null;
+        Prediction fallback = null;
+        for (Prediction q : allPredictions) {
+            if (tid.equalsIgnoreCase(q.titleId)) {
+                // Si hay pack listo, preferir esa fila (es la jugable).
+                if (q.packPath != null) return q;
+                if (fallback == null) fallback = q;
+            }
+        }
+        return fallback;
+    }
+
+    /**
+     * Barra inferior estilo consola (reemplaza al antiguo botón flotante, que
+     * no tenia accion): Ajustes siempre visible, Filtro de la biblioteca
+     * (las mismas cuatro pestañas), cambio de vista Lista/Cuadricula y Donar.
+     */
+    private void setupBottomBar() {
+        btnBarFilter = findViewById(R.id.btn_bar_filter);
+        btnBarView = findViewById(R.id.btn_bar_view);
+        View btnSettings = findViewById(R.id.btn_bar_settings);
+        View btnDonate = findViewById(R.id.btn_bar_donate);
+        if (btnSettings != null) btnSettings.setOnClickListener(v -> {
+            com.rupeex.core.ui.WiiSound.click(this);
+            openSettings();
+        });
+        if (btnDonate != null) btnDonate.setOnClickListener(v -> {
+            com.rupeex.core.ui.WiiSound.click(this);
+            openDonations();
+        });
+        if (btnBarFilter != null) btnBarFilter.setOnClickListener(v -> {
+            com.rupeex.core.ui.WiiSound.click(this);
+            showFilterDialog();
+        });
+        if (btnBarView != null) btnBarView.setOnClickListener(v -> {
+            com.rupeex.core.ui.WiiSound.click(this);
+            gridView = !gridView;
+            applyViewMode();
+        });
+        updateFilterLabel();
+        updateViewLabel();
+    }
+
+    private static final String[] TAB_SHORT = {"Bien", "Regular", "Dificil", "XCI/NSP"};
+    private static final String[] TAB_LONG = {
+            "Correra bien (packs listos)",
+            "Regular (packs listos)",
+            "Dificil / no corre (packs listos)",
+            "XCI / NSP (archivos para crear packs)"};
+
+    private void updateFilterLabel() {
+        if (btnBarFilter != null) {
+            btnBarFilter.setText("Filtro: " + TAB_SHORT[Math.max(0, Math.min(3, currentTab))]);
+        }
+    }
+
+    private void updateViewLabel() {
+        if (btnBarView != null) {
+            btnBarView.setText(gridView ? "Vista: Cuadricula" : "Vista: Lista");
+        }
+    }
+
+    private void showFilterDialog() {
+        CharSequence[] items = new CharSequence[4];
+        for (int i = 0; i < 4; i++) {
+            items[i] = (i == currentTab ? "● " : "○ ") + TAB_LONG[i];
+        }
+        new android.app.AlertDialog.Builder(this)
+                .setTitle("Filtrar la biblioteca")
+                .setItems(items, (d, w) -> {
+                    currentTab = w;
+                    updateTabStyles();
+                    updateFilterLabel();
+                    applyTabFilter();
+                })
+                .setNegativeButton("Cancelar", null)
+                .show();
+    }
+
+    /** Aplica el modo de vista actual (lista = 1 columna, cuadricula = 2). */
+    private void applyViewMode() {
+        updateViewLabel();
+        if (gamesRecyclerView != null) {
+            gamesRecyclerView.setLayoutManager(gridView
+                    ? new GridLayoutManager(this, 2)
+                    : new LinearLayoutManager(this));
+        }
+        applyTabFilter();
+    }
+
     // ------------------------------------------------------------ pestañas
 
     private void setupTabs() {
@@ -221,8 +353,10 @@ public class RupeeXMainActivity extends AppCompatActivity implements GameListAda
             final int t = i;
             if (tabButtons[i] != null) {
                 tabButtons[i].setOnClickListener(v -> {
+                    com.rupeex.core.ui.WiiSound.click(this);
                     currentTab = t;
                     updateTabStyles();
+                    updateFilterLabel();
                     applyTabFilter();
                 });
             }
@@ -287,8 +421,10 @@ public class RupeeXMainActivity extends AppCompatActivity implements GameListAda
                 filtered.add(p);
             }
         }
-        gamesAdapter = new GameListAdapter(this, filtered, this);
+        gamesAdapter = new GameListAdapter(this, filtered, this,
+                gridView ? R.layout.item_game_grid : R.layout.item_game);
         gamesRecyclerView.setAdapter(gamesAdapter);
+        updateFilterLabel();
         if (tvLibraryHint != null) {
             tvLibraryHint.setText(filtered.isEmpty()
                     ? (currentTab == 3
@@ -404,6 +540,7 @@ public class RupeeXMainActivity extends AppCompatActivity implements GameListAda
                 allPredictions.addAll(predictions);
                 updateTabCounts();
                 applyTabFilter();
+                processPendingAction();
 
                 // Scroll al inicio
                 gamesRecyclerView.scrollToPosition(0);
@@ -417,7 +554,8 @@ public class RupeeXMainActivity extends AppCompatActivity implements GameListAda
         allPredictions.clear();
         twinPackPaths.clear();
         updateTabCounts();
-        gamesAdapter = new GameListAdapter(this, new ArrayList<>(), this);
+        gamesAdapter = new GameListAdapter(this, new ArrayList<>(), this,
+                gridView ? R.layout.item_game_grid : R.layout.item_game);
         gamesRecyclerView.setAdapter(gamesAdapter);
     }
 
@@ -654,32 +792,23 @@ public class RupeeXMainActivity extends AppCompatActivity implements GameListAda
     @Override
     public void onGameClick(Prediction prediction) {
         com.rupeex.core.ui.WiiSound.click(this);
-        boolean ready = prediction.packPath != null
-                && com.rupeex.core.pack.PackLocator.isReady(new File(prediction.packPath));
-        String state = ready ? "Listo para jugar" : "Falta crear el pack en el telefono";
-        String msg = prediction.gameTitle + "\n"
-                + "ID: " + prediction.titleId + "\n"
-                + prediction.description + "\n"
-                + "FPS estimado: " + prediction.estimatedMinFps + " - " + prediction.estimatedMaxFps + "\n\n"
-                + state;
-        android.app.AlertDialog.Builder b = new android.app.AlertDialog.Builder(this);
-        b.setTitle(prediction.gameTitle);
-        b.setMessage(msg);
-        if (ready) {
-            b.setPositiveButton("Jugar", (d, w) -> launchGame(prediction));
-            if (prediction.isArchive()) {
-                // El pack ya existe: el .xci/.nsp original ocupa espacio de mas.
-                b.setNeutralButton("Borrar XCI/NSP", (d, w) -> confirmDeleteArchive(prediction));
-                b.setNegativeButton("Crear de nuevo", (d, w) -> openCreate(prediction));
-            } else {
-                b.setNeutralButton("Crear de nuevo", (d, w) -> openCreate(prediction));
-                b.setNegativeButton("Cancelar", null);
-            }
-        } else {
-            b.setPositiveButton("Crear pack", (d, w) -> openCreate(prediction));
-            b.setNegativeButton("Cancelar", null);
-        }
-        b.show();
+        openGameDetail(prediction);
+    }
+
+    /** Abre la ficha del juego (canal abierto): portada grande, descripcion,
+     *  genero, modo de juego, valoracion, año y desarrolladora. */
+    private void openGameDetail(Prediction prediction) {
+        Intent i = new Intent(this, GameDetailActivity.class);
+        i.putExtra("d_title", prediction.gameTitle != null ? prediction.gameTitle : "");
+        i.putExtra("d_title_id", prediction.titleId != null ? prediction.titleId : "");
+        i.putExtra("d_game_path", prediction.gamePath != null ? prediction.gamePath : "");
+        i.putExtra("d_pack_path", prediction.packPath != null ? prediction.packPath : "");
+        i.putExtra("d_source_type", prediction.sourceType != null ? prediction.sourceType : "");
+        i.putExtra("d_source_uri", prediction.sourceUri != null ? prediction.sourceUri : "");
+        i.putExtra("d_min_fps", prediction.estimatedMinFps);
+        i.putExtra("d_max_fps", prediction.estimatedMaxFps);
+        i.putExtra("d_level", prediction.level != null ? prediction.level.name() : "");
+        startActivity(i);
     }
 
     // ------------------------------------------------------------ contenido (pulsacion larga)

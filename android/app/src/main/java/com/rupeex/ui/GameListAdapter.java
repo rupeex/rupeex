@@ -31,6 +31,7 @@ public class GameListAdapter extends RecyclerView.Adapter<GameListAdapter.GameVi
     private final Context context;
     private final List<Prediction> predictions;
     private final OnGameClickListener clickListener;
+    private final int layoutRes;
 
     public interface OnGameClickListener {
         void onGameClick(Prediction prediction);
@@ -42,16 +43,21 @@ public class GameListAdapter extends RecyclerView.Adapter<GameListAdapter.GameVi
     }
 
     public GameListAdapter(Context context, List<Prediction> predictions, OnGameClickListener clickListener) {
+        this(context, predictions, clickListener, R.layout.item_game);
+    }
+
+    public GameListAdapter(Context context, List<Prediction> predictions, OnGameClickListener clickListener, int layoutRes) {
         this.context = context;
         this.predictions = predictions;
         this.clickListener = clickListener;
+        this.layoutRes = layoutRes;
     }
 
     @NonNull
     @Override
     public GameViewHolder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
         View view = LayoutInflater.from(context)
-                .inflate(R.layout.item_game, parent, false);
+                .inflate(layoutRes, parent, false);
         return new GameViewHolder(view);
     }
 

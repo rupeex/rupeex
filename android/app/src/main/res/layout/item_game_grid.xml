@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Canal en cuadrícula: portada grande arriba, nombre y marcador debajo. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:layout_margin="6dp"
+    android:orientation="vertical"
+    android:padding="8dp">
+
+    <ImageView
+        android:id="@+id/iv_game_icon"
+        android:layout_width="match_parent"
+        android:layout_height="104dp"
+        android:scaleType="centerCrop"
+        android:background="@drawable/wii_thumb_bg"
+        android:contentDescription="Portada del juego"/>
+
+    <TextView
+        android:id="@+id/tv_game_name"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="6dp"
+        android:ellipsize="end"
+        android:maxLines="2"
+        android:text="Nombre del juego"
+        android:textColor="@color/wii_blue_dark"
+        android:textSize="14sp"
+        android:textStyle="bold"/>
+
+    <TextView
+        android:id="@+id/tv_title_id"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="0100XXXXXXXXXXXX"
+        android:textColor="@color/rupeex_text_secondary"
+        android:textSize="10sp"/>
+
+    <TextView
+        android:id="@+id/tv_performance"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="5dp"
+        android:paddingStart="8dp"
+        android:paddingEnd="8dp"
+        android:paddingTop="3dp"
+        android:paddingBottom="3dp"
+        android:background="@drawable/bg_perf_pill"
+        android:text="[OK] "
+        android:textSize="11sp"
+        android:textStyle="bold"/>
+
+    <TextView
+        android:id="@+id/tv_recommended_tier"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        android:text=""/>
+    <TextView
+        android:id="@+id/tv_fps_range"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        android:text=""/>
+
+</LinearLayout>
