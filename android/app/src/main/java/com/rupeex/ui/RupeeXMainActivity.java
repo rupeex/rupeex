@@ -23,6 +23,8 @@ import com.rupeex.core.fps.predictor.FpsPredictor;
 import com.rupeex.core.fps.predictor.FpsPredictor.Prediction;
 import com.google.android.material.button.MaterialButton;
 import com.rupeex.core.graphics.tiers.GraphicsTier;
+import com.rupeex.core.importer.RupeeXImporter;
+import com.rupeex.core.pack.PackBuilder;
 import com.rupeex.core.scanner.GameScanner;
 import com.rupeex.store.donations.DonationsActivity;
 
@@ -276,8 +278,8 @@ public class RupeeXMainActivity extends AppCompatActivity implements GameListAda
                         ? "No hay archivos XCI/NSP en tu carpeta de juegos."
                         : "No hay packs listos en esta pestaña. Crea packs desde la pestaña XCI / NSP.")
                     : (currentTab == 3
-                        ? "Toca un archivo para crear su pack en el telefono."
-                        : "Toca un juego para ejecutarlo."));
+                        ? "Toca un archivo para crear su pack en el telefono. Pulsacion larga: ver actualizaciones y DLC."
+                        : "Toca un juego para ejecutarlo. Pulsacion larga: ver actualizaciones y DLC."));
         }
     }
 
@@ -472,6 +474,9 @@ public class RupeeXMainActivity extends AppCompatActivity implements GameListAda
                         if (t.startsWith("source=") && t.substring("source=".length()).equals(target)) {
                             return sub;
                         }
+                        if (t.startsWith("pack_source=") && t.substring("pack_source=".length()).equals(target)) {
+                            return sub;
+                        }
                     }
                 } catch (Exception ignored) {}
             }
@@ -617,6 +622,9 @@ public class RupeeXMainActivity extends AppCompatActivity implements GameListAda
                 Intent i = new Intent(this, PackBuildActivity.class);
                 i.putExtra("game_path", chosen.getAbsolutePath());
                 i.putExtra("game_name", chosenName);
+                // Para grupos sueltos (base/update/DLC separados) por SAF: con la
+                // URI original, Crear pack puede copiar tambien los hermanos.
+                i.putExtra("source_uri", uri.toString());
                 startActivity(i);
             });
         }).start();
@@ -654,6 +662,321 @@ public class RupeeXMainActivity extends AppCompatActivity implements GameListAda
             b.setNegativeButton("Cancelar", null);
         }
         b.show();
+    }
+
+    // ------------------------------------------------------------ contenido (pulsacion larga)
+
+    /** Pulsacion larga en un juego: menu con su contenido y sus acciones. */
+    @Override
+    public boolean onGameLongClick(Prediction prediction) {
+        boolean ready = prediction.packPath != null
+                && com.rupeex.core.pack.PackLocator.isReady(new File(prediction.packPath));
+        final List<String> opts = new ArrayList<>();
+        opts.add("Ver contenido (actualizaciones y DLC)");
+        opts.add(ready ? "Jugar" : "Crear pack");
+        if (ready && prediction.isArchive()) {
+            opts.add("Crear pack de nuevo");
+            opts.add("Borrar XCI/NSP original");
+        }
+        new android.app.AlertDialog.Builder(this)
+                .setTitle(prediction.gameTitle)
+                .setItems(opts.toArray(new CharSequence[0]), (d, w) -> {
+                    String o = opts.get(w);
+                    if (o.startsWith("Ver contenido")) showContents(prediction);
+                    else if (o.equals("Jugar")) launchGame(prediction);
+                    else if (o.equals("Crear pack de nuevo") || o.equals("Crear pack")) openCreate(prediction);
+                    else if (o.equals("Borrar XCI/NSP original")) confirmDeleteArchive(prediction);
+                })
+                .show();
+        return true;
+    }
+
+    private static final class Contents {
+        String appId = "";
+        final List<RupeeXImporter.Title> titles = new ArrayList<>();
+    }
+
+    /** Muestra, en secciones separadas, la base, las actualizaciones y los DLC
+     *  que pertencen al juego (en el pack creado y/o en tu carpeta de archivos). */
+    private void showContents(Prediction prediction) {
+        android.widget.TextView loading = new android.widget.TextView(this);
+        loading.setText("Leyendo el contenido de tu juego...\n(solo cabeceras, es rapido)");
+        loading.setTextColor(0xFFFFFFFF);
+        loading.setTextSize(15);
+        int pad = (int) (24 * getResources().getDisplayMetrics().density);
+        loading.setPadding(pad, pad, pad, pad);
+        android.app.AlertDialog progress = new android.app.AlertDialog.Builder(this)
+                .setTitle(prediction.gameTitle)
+                .setView(loading)
+                .create();
+        progress.show();
+
+        new Thread(() -> {
+            Contents c = collectContents(prediction);
+            String text = PackBuilder.describeContents(c.titles, c.appId);
+            String full = (c.appId == null || c.appId.isEmpty() ? "" : "ID base: " + c.appId + "\n\n") + text;
+            runOnUiThread(() -> {
+                progress.dismiss();
+                android.widget.TextView tv = new android.widget.TextView(this);
+                tv.setText(full);
+                tv.setTextColor(0xFFFFFFFF);
+                tv.setTextSize(14);
+                tv.setPadding(pad, pad, pad, pad);
+                android.widget.ScrollView sv = new android.widget.ScrollView(this);
+                sv.addView(tv);
+                new android.app.AlertDialog.Builder(this)
+                        .setTitle(prediction.gameTitle)
+                        .setView(sv)
+                        .setPositiveButton("Cerrar", null)
+                        .show();
+            });
+        }, "rupeex-contenido").start();
+    }
+
+    /**
+     * Junta el contenido del juego desde tres sitios y lo deduplica:
+     * 1) el registro del pack creado (rupeex-pack.txt: cada archivo usado) y
+     *    sus carpetas updates//aoc/;
+     * 2) si la fuente es una carpeta dump, sus updates/ y dlc/;
+     * 3) los archivos NSP/XCI/NCA hermanos de la misma carpeta que sondean
+     *    como este juego (base, actualizaciones sueltas y DLC sueltos), con
+     *    respaldo por el Title ID del nombre si un archivo no se puede abrir.
+     */
+    private Contents collectContents(Prediction p) {
+        Contents c = new Contents();
+        c.appId = guessAppId(p);
+
+        if (p.packPath != null) {
+            File packDir = new File(p.packPath);
+            String recId = readPackRecordValue(packDir, "title_id=");
+            if (recId != null && recId.length() == 16) c.appId = recId.toUpperCase(java.util.Locale.ROOT);
+            addPackRecordTitles(packDir, c);
+            scanDumpFolders(packDir, c, true);
+        }
+
+        if (p.gamePath != null && !p.isArchive()) {
+            File srcDir = new File(p.gamePath);
+            if (srcDir.isDirectory()) scanDumpFolders(srcDir, c, false);
+        }
+
+        if (p.isArchive() && p.gamePath != null) {
+            java.util.Set<String> cand = new java.util.LinkedHashSet<>();
+            File self = new File(p.gamePath);
+            cand.add(self.getAbsolutePath());
+            File parent = self.getParentFile();
+            if (parent != null) {
+                File[] sibs = parent.listFiles((d, n) -> {
+                    String ln = n.toLowerCase(java.util.Locale.ROOT);
+                    return ln.endsWith(".nsp") || ln.endsWith(".xci") || ln.endsWith(".nca");
+                });
+                if (sibs != null) for (File s : sibs) cand.add(s.getAbsolutePath());
+            }
+            String parentPath = parent != null ? parent.getAbsolutePath() : null;
+            if (parentPath != null) for (Prediction q : allPredictions) {
+                if (!q.isArchive() || q.gamePath == null) continue;
+                File qp = new File(q.gamePath).getParentFile();
+                if (qp != null && parentPath.equals(qp.getAbsolutePath())) cand.add(q.gamePath);
+            }
+
+            boolean keysOk = ensureProbeKeys();
+            // Si aun no sabemos el ID base, la primera sonda legible lo dice.
+            if (c.appId.isEmpty() && keysOk && self.isFile() && readableFile(self)) {
+                for (RupeeXImporter.Title t : PackBuilder.probeTitles(self)) {
+                    if (t.kind == 0) { c.appId = t.appId.toUpperCase(java.util.Locale.ROOT); break; }
+                    if (c.appId.isEmpty() && t.appId != null && !t.appId.isEmpty())
+                        c.appId = t.appId.toUpperCase(java.util.Locale.ROOT);
+                }
+            }
+
+            List<String> ordered = new ArrayList<>(cand);
+            java.util.Collections.sort(ordered);
+            for (String path : ordered) {
+                File f = new File(path);
+                List<RupeeXImporter.Title> ts = null;
+                if (keysOk && f.isFile() && readableFile(f)) ts = PackBuilder.probeTitles(f);
+                if (ts != null && !ts.isEmpty()) {
+                    for (RupeeXImporter.Title t : ts)
+                        if (PackBuilder.relatedTitle(t, c.appId)) addContentTitle(c, t);
+                } else {
+                    RupeeXImporter.Title h = heuristicTitle(f.getName(), c.appId);
+                    if (h != null) {
+                        h.filePath = f.getAbsolutePath();
+                        addContentTitle(c, h);
+                    }
+                }
+            }
+        }
+        return c;
+    }
+
+    private static void addContentTitle(Contents c, RupeeXImporter.Title t) {
+        String key = t.kind + "|" + (t.titleId == null ? "" : t.titleId.toUpperCase(java.util.Locale.ROOT))
+                + "|" + t.version;
+        for (RupeeXImporter.Title e : c.titles) {
+            String ek = e.kind + "|" + (e.titleId == null ? "" : e.titleId.toUpperCase(java.util.Locale.ROOT))
+                    + "|" + e.version;
+            if (ek.equals(key)) {
+                // La entrada del pack manda (trae el rotulo correcto); solo se
+                // completan nombre/archivo si faltan.
+                if (t.inPack && !e.inPack) {
+                    e.inPack = true;
+                    if ((e.fileName == null || e.fileName.isEmpty()) && t.fileName != null) e.fileName = t.fileName;
+                }
+                if ((e.name == null || e.name.isEmpty()) && t.name != null) e.name = t.name;
+                return;
+            }
+        }
+        c.titles.add(t);
+    }
+
+    /** Titulos guardados al crear el pack (pack_file_title=kind<tab>id<tab>version<tab>archivo<tab>nombre). */
+    private void addPackRecordTitles(File packDir, Contents c) {
+        File rec = new File(packDir, "rupeex-pack.txt");
+        if (!rec.isFile()) return;
+        try (java.io.BufferedReader br = new java.io.BufferedReader(
+                new java.io.InputStreamReader(new java.io.FileInputStream(rec),
+                        java.nio.charset.StandardCharsets.UTF_8))) {
+            String line;
+            while ((line = br.readLine()) != null) {
+                String t = line.trim();
+                if (!t.startsWith("pack_file_title=")) continue;
+                String[] f = t.substring("pack_file_title=".length()).split("\t", -1);
+                if (f.length < 3) continue;
+                RupeeXImporter.Title ti = new RupeeXImporter.Title();
+                try { ti.kind = Integer.parseInt(f[0].trim()); } catch (Exception ignored) { continue; }
+                ti.titleId = f[1].trim().toUpperCase(java.util.Locale.ROOT);
+                try { ti.version = Long.parseLong(f[2].trim()); } catch (Exception ignored) {}
+                ti.fileName = f.length > 3 ? f[3].trim() : "";
+                ti.name = f.length > 4 ? f[4].trim() : "";
+                ti.appId = c.appId;
+                ti.inPack = true;
+                addContentTitle(c, ti);
+            }
+        } catch (Exception ignored) {}
+    }
+
+    /** Carpetas base/, updates/<version>/, dlc/<id>/ y aoc/<indice>/ de un dump o pack. */
+    private void scanDumpFolders(File dir, Contents c, boolean includedInPack) {
+        if (dir == null || !dir.isDirectory()) return;
+        String label = includedInPack ? "pack: " : "carpeta: ";
+        String app = c.appId;
+        File base = new File(dir, "base");
+        if (base.isDirectory() && (new File(base, "exefs").isDirectory() || new File(base, "romfs").isDirectory())) {
+            RupeeXImporter.Title t = new RupeeXImporter.Title();
+            t.kind = 0; t.titleId = app; t.appId = app;
+            t.fileName = label + "base/"; t.inPack = includedInPack;
+            addContentTitle(c, t);
+        }
+        File[] ups = new File(dir, "updates").listFiles();
+        if (ups != null) for (File u : ups) {
+            if (!u.isDirectory()) continue;
+            long ver;
+            try { ver = Long.parseLong(u.getName()); } catch (NumberFormatException e) { continue; }
+            RupeeXImporter.Title t = new RupeeXImporter.Title();
+            t.kind = 1; t.version = ver; t.appId = app;
+            t.titleId = app.isEmpty() ? "" : hexUpper(parseHexMain(app) + 0x800L);
+            t.fileName = label + "updates/" + u.getName() + "/";
+            t.inPack = includedInPack;
+            addContentTitle(c, t);
+        }
+        File[] aocs = new File(dir, "aoc").listFiles();
+        if (aocs != null) for (File a : aocs) {
+            int idx;
+            try { idx = Integer.parseInt(a.getName().replaceAll("[.].*$", "")); }
+            catch (NumberFormatException e) { continue; }
+            RupeeXImporter.Title t = new RupeeXImporter.Title();
+            t.kind = 2; t.appId = app;
+            t.titleId = app.isEmpty() ? "" : hexUpper(parseHexMain(app) + 0x1000L + idx);
+            t.fileName = label + "aoc/" + a.getName();
+            t.inPack = includedInPack;
+            addContentTitle(c, t);
+        }
+        File[] dlcs = new File(dir, "dlc").listFiles();
+        if (dlcs != null) for (File d : dlcs) {
+            if (!d.isDirectory() || d.getName().length() != 16) continue;
+            File[] vers = d.listFiles();
+            boolean any = false;
+            if (vers != null) for (File v : vers) {
+                if (!v.isDirectory()) continue;
+                any = true;
+                long ver = 0;
+                try { ver = Long.parseLong(v.getName()); } catch (NumberFormatException ignored) {}
+                RupeeXImporter.Title t = new RupeeXImporter.Title();
+                t.kind = 2; t.appId = app;
+                t.titleId = d.getName().toUpperCase(java.util.Locale.ROOT);
+                t.version = ver;
+                t.fileName = label + "dlc/" + d.getName() + "/" + v.getName() + "/";
+                t.inPack = includedInPack;
+                addContentTitle(c, t);
+            }
+            if (!any) {
+                RupeeXImporter.Title t = new RupeeXImporter.Title();
+                t.kind = 2; t.appId = app;
+                t.titleId = d.getName().toUpperCase(java.util.Locale.ROOT);
+                t.fileName = label + "dlc/" + d.getName() + "/";
+                t.inPack = includedInPack;
+                addContentTitle(c, t);
+            }
+        }
+    }
+
+    /** Titulo aproximado desde el nombre de archivo (Title ID entre 16 hex) cuando
+     *  el archivo no se puede abrir por ruta (SAF) o faltan las claves. */
+    private RupeeXImporter.Title heuristicTitle(String fileName, String appId) {
+        if (fileName == null || appId == null || appId.isEmpty()) return null;
+        String id = extractTitleId(fileName);
+        if (id == null || id.length() != 16 || "0100000000000000".equals(id)) return null;
+        long tid = parseHexMain(id), app = parseHexMain(appId);
+        boolean rel = (tid & ~0xFFFL) == app
+                || ((tid & ~0xFFFFL) == (app & ~0xFFFFL) && (tid & 0xFFFFL) >= 0x1000L);
+        if (!rel) return null;
+        RupeeXImporter.Title t = new RupeeXImporter.Title();
+        t.titleId = id;
+        t.appId = appId;
+        t.fileName = fileName;
+        long low = tid & 0xFFFL;
+        t.kind = low == 0x800L ? 1 : (low >= 0x1000L ? 2 : 0);
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("\\[v(\\d+)\\]").matcher(fileName);
+        if (m.find()) {
+            try { t.version = Long.parseLong(m.group(1)); } catch (Exception ignored) {}
+        }
+        return t;
+    }
+
+    private String guessAppId(Prediction p) {
+        String id = p.titleId;
+        if (id != null && id.length() == 16 && !"0100000000000000".equals(id))
+            return hexUpper(parseHexMain(id) & ~0xFFFL);
+        if (p.packPath != null) {
+            String rec = readPackRecordValue(new File(p.packPath), "title_id=");
+            if (rec != null && rec.length() == 16) return rec.toUpperCase(java.util.Locale.ROOT);
+        }
+        return "";
+    }
+
+    private boolean ensureProbeKeys() {
+        try {
+            File keys = RupeeXSettingsActivity.internalKeysFile(this);
+            if (keys.isFile() && keys.length() > 0) return PackBuilder.loadKeys(keys) == 0;
+        } catch (Exception ignored) {}
+        return false;
+    }
+
+    private static boolean readableFile(File f) {
+        try (java.io.RandomAccessFile raf = new java.io.RandomAccessFile(f, "r")) {
+            return raf.length() > 0;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    private static long parseHexMain(String s) {
+        try { return Long.parseUnsignedLong(s == null ? "" : s.trim(), 16); }
+        catch (Exception e) { return 0; }
+    }
+
+    private static String hexUpper(long v) {
+        return String.format(java.util.Locale.ROOT, "%016X", v);
     }
 
     /** Borra el .xci/.nsp original cuando su pack ya esta listo, con confirmacion. */

@@ -34,8 +34,11 @@ import java.util.zip.Inflater;
  *
  * Soporta las secciones sparse (tabla de reubicaciones BKTR de la base,
  * huecos en cero incluidos), los RomFS de actualizacion parcheados BKTR
- * contra la base del mismo contenedor y la capa de compresion de secciones
- * (entradas sin comprimir, ceros y bloques LZ4). No soporta (todavia) los
+ * contra la base (del mismo contenedor o de un NSP/XCI suelto hermano: cada
+ * NCA lee de su propio archivo), la capa de compresion de secciones
+ * (entradas sin comprimir, ceros y bloques LZ4) y la extraccion de un grupo
+ * de archivos sueltos (base + actualizaciones + DLC) con cada DLC a
+ * {@code aoc/<indice>/}. No soporta (todavia) los
  * contenedores NSZ/XCZ comprimidos: en ese caso falla con un mensaje claro.
  */
 public final class RupeeXImporter {
@@ -193,6 +196,13 @@ public final class RupeeXImporter {
         public long version;         // version del CNMT (0 si no se pudo leer)
         public String name = "";
         public String publisher = "";
+        // Archivo del que sale este titulo (para agrupar base/update/DLC sueltos
+        // en la misma carpeta y saber de donde extraer cada parte).
+        public String filePath = "";
+        public String fileName = "";
+        // Marcado por la UI cuando el titulo ya esta DENTRO del pack creado
+        // (leido de rupeex-pack.txt o de las carpetas updates//aoc/ del pack).
+        public boolean inPack;
     }
 
     public static final class ExtractResult {
@@ -202,6 +212,14 @@ public final class RupeeXImporter {
         public boolean baseDone;
         public boolean updateDone;
         public String warning = "";
+        // DLC extraidos a <gameDir>/aoc/<indice>/ (lo que lee DM_AOC_DIR/<indice>/):
+        // "0100...1001 (#1)" por cada uno; el juego corre sin el que fallo (aviso en warning).
+        public int dlcCount;
+        public final List<String> dlcTitles = new ArrayList<>();
+
+        private void addWarning(String w) {
+            warning = warning == null || warning.isEmpty() ? w : warning + "; " + w;
+        }
     }
 
     private final Keys keys;
@@ -1171,6 +1189,12 @@ public final class RupeeXImporter {
         String program = "";
         String control = "";
         String data = "";
+        // Contenedor y archivo de origen: en un grupo de archivos sueltos, cada
+        // titulo vive en su propio NSP/XCI y su programa se abre desde ahi (el
+        // parche BKTR de la actualizacion lee la base de OTRO contenedor igual:
+        // cada NCA guarda su raf y su offset).
+        Container container;
+        File sourceFile;
     }
 
     private static int u16(byte[] b, int off) {
@@ -1206,7 +1230,7 @@ public final class RupeeXImporter {
      * programa de la actualizacion es el de la base. Sin CNMT utilizables
      * devuelve lista vacia y quien llama cae al sondeo por headers.
      */
-    private List<MetaTitle> parseMetas(Container c) {
+    private List<MetaTitle> parseMetas(Container c, File sourceFile) {
         List<MetaTitle> out = new ArrayList<>();
         for (Entry e : c.entries) {
             String ln = e.name.toLowerCase(Locale.ROOT);
@@ -1240,6 +1264,8 @@ public final class RupeeXImporter {
             t.version = version;
             t.titleIdHex = hex64(titleId);
             t.appIdHex = hex64(appId);
+            t.container = c;
+            t.sourceFile = sourceFile;
             for (int k = 0; k < cc; k++) {
                 int ro = 0x20 + ext + 0x38 * k;
                 if (ro + 0x38 > b.length) break;
@@ -1272,7 +1298,7 @@ public final class RupeeXImporter {
     public List<Title> probe(File containerFile) throws ImportException {
         Container c = openContainer(containerFile);
         try {
-            List<MetaTitle> metas = parseMetas(c);
+            List<MetaTitle> metas = parseMetas(c, containerFile);
             if (!metas.isEmpty()) {
                 List<Title> titles = new ArrayList<>();
                 for (MetaTitle m : metas) {
@@ -1281,6 +1307,8 @@ public final class RupeeXImporter {
                     t.appId = m.appIdHex;
                     t.kind = m.kind;
                     t.version = m.version;
+                    t.filePath = containerFile.getAbsolutePath();
+                    t.fileName = containerFile.getName();
                     String nm = controlName(c, m);
                     if (!nm.isEmpty()) t.name = nm;
                     titles.add(t);
@@ -1302,6 +1330,8 @@ public final class RupeeXImporter {
                     t.titleId = hex64(n.titleId);
                     t.kind = kindOf(n.titleId);
                     t.appId = appIdHex(n.titleId, t.kind);
+                    t.filePath = containerFile.getAbsolutePath();
+                    t.fileName = containerFile.getName();
                     titles.add(t);
                 }
             }
@@ -1340,17 +1370,34 @@ public final class RupeeXImporter {
      * de programa (base a {@code base/}, actualizacion a {@code updates/update/}).
      */
     public ExtractResult extract(File containerFile, File gameDir, Progress progress) throws ImportException {
+        return extract(java.util.Collections.singletonList(containerFile), gameDir, progress);
+    }
+
+    /**
+     * Extraccion de un grupo de archivos SUELTOS del mismo juego (base + varias
+     * actualizaciones + DLC en NSP/XCI separados, o un solo archivo completo):
+     * abre todos los contenedores, junta sus CNMT y extrae lo mismo que con un
+     * archivo combinado —la actualizacion mas nueva ya parcheada contra la base,
+     * se este donde este— mas cada DLC a {@code aoc/<indice>/}. Solo se abren
+     * los archivos que {@code PackBuilder} selecciono del grupo (base, la
+     * actualizacion mas nueva y un archivo por DLC): las actualizaciones
+     * intermedias no se extraen, no hacen falta para el dump final.
+     */
+    public ExtractResult extract(List<File> containerFiles, File gameDir, Progress progress) throws ImportException {
         extractTotal = 0;
         extractDone = 0;
-        Container c = openContainer(containerFile);
+        List<Container> containers = new ArrayList<>();
         try {
-            List<MetaTitle> metas = parseMetas(c);
+            for (File f : containerFiles) containers.add(openContainer(f));
+            List<MetaTitle> metas = new ArrayList<>();
+            for (int i = 0; i < containers.size(); i++)
+                metas.addAll(parseMetas(containers.get(i), containerFiles.get(i)));
             if (!metas.isEmpty()) {
-                return extractWithMetas(c, metas, containerFile, gameDir, progress);
+                return extractWithMetas(metas, gameDir, progress);
             }
             Nca base = null, update = null;
             ExtractResult result = new ExtractResult();
-            for (Entry e : c.entries) {
+            for (Container c : containers) for (Entry e : c.entries) {
                 if (!e.name.toLowerCase(Locale.ROOT).endsWith(".nca")) continue;
                 Nca n = openNca(c, e);
                 if (n.contentType != CT_PROGRAM) continue;
@@ -1359,7 +1406,7 @@ public final class RupeeXImporter {
                 else if (kind == 1 && update == null) update = n;
             }
             Nca chosen = base != null ? base : update;
-            if (chosen == null) throw new ImportException("No se encontro el programa del juego en " + containerFile.getName());
+            if (chosen == null) throw new ImportException("No se encontro el programa del juego en " + (containerFiles.isEmpty() ? "los archivos elegidos" : containerFiles.get(0).getName()));
             result.titleId = appIdHex(chosen.titleId, kindOf(chosen.titleId));
 
             if (base != null) {
@@ -1378,20 +1425,21 @@ public final class RupeeXImporter {
                     result.warning = "La actualizacion no se pudo extraer: " + e.getMessage();
                 }
             }
-            // Nombre desde cualquier control presente
-            for (Entry e : c.entries) {
+            // Nombre desde cualquier control presente (en cualquiera de los archivos)
+            outer:
+            for (Container c : containers) for (Entry e : c.entries) {
                 if (!e.name.toLowerCase(Locale.ROOT).endsWith(".nca")) continue;
                 try {
                     Nca n = openNca(c, e);
                     if (n.contentType == CT_CONTROL && appIdHex(n.titleId, 0).equals(result.titleId)) {
                         String[] np = nacpStrings(n);
-                        if (np != null) { result.name = np[0]; break; }
+                        if (np != null) { result.name = np[0]; break outer; }
                     }
                 } catch (Exception ignored) {}
             }
             return result;
         } finally {
-            closeQuietly(c);
+            for (Container c : containers) closeQuietly(c);
         }
     }
 
@@ -1400,7 +1448,7 @@ public final class RupeeXImporter {
         Section urom = updProg.findSection(FS_ROMFS);
         if (urom == null || urom.cryptType != 4) return;
         if (baseProg == null)
-            throw new ImportException("La actualizacion parchea el RomFS de la base y este archivo no trae el programa base");
+            throw new ImportException("La actualizacion parchea el RomFS de la base y falta el programa base (trae tambien el archivo NSP/XCI de la version base)");
         Section brom = baseProg.findSection(FS_ROMFS);
         if (brom == null)
             throw new ImportException("La actualizacion parchea el RomFS, pero el programa base no trae RomFS legible");
@@ -1411,9 +1459,9 @@ public final class RupeeXImporter {
         }
     }
 
-    /** Extraccion guiada por CNMT: la actualizacion (ya parcheada) es el dump jugable. */
-    private ExtractResult extractWithMetas(Container c, List<MetaTitle> metas, File containerFile,
-                                           File gameDir, Progress progress) throws ImportException {
+    /** Extraccion guiada por CNMT: la actualizacion (ya parcheada) es el dump jugable.
+     *  Cada titulo trae su contenedor de origen (grupo de archivos sueltos o uno solo). */
+    private ExtractResult extractWithMetas(List<MetaTitle> metas, File gameDir, Progress progress) throws ImportException {
         MetaTitle baseMeta = null;
         for (MetaTitle m : metas) if (m.kind == 0) { baseMeta = m; break; }
         String appId;
@@ -1429,15 +1477,15 @@ public final class RupeeXImporter {
             if (best.kind == 1) updMeta = best;
             else if (best.kind == 0) baseMeta = best;
             else {
-                // Solo DLC en el archivo: su programa es lo unico extraible.
-                Nca dn = openNcaByName(c, best.program);
-                if (dn == null) throw new ImportException("No se encontro el programa en " + containerFile.getName());
+                // Solo DLC en los archivos: su programa es lo unico extraible.
+                Nca dn = openNcaByName(best.container, best.program);
+                if (dn == null) throw new ImportException("No se encontro el programa en " + best.sourceFile.getName());
                 ExtractResult r = new ExtractResult();
                 r.titleId = appId;
                 r.version = best.version;
                 extractProgram(dn, new File(gameDir, "base"), progress);
                 r.baseDone = true;
-                r.name = controlName(c, best);
+                r.name = controlName(best.container, best);
                 return r;
             }
         }
@@ -1446,8 +1494,8 @@ public final class RupeeXImporter {
                 if (m.kind == 1 && m.appIdHex.equals(appId)
                         && (updMeta == null || m.version > updMeta.version)) updMeta = m;
         }
-        Nca baseProg = baseMeta != null ? openNcaByName(c, baseMeta.program) : null;
-        Nca updProg = updMeta != null ? openNcaByName(c, updMeta.program) : null;
+        Nca baseProg = baseMeta != null ? openNcaByName(baseMeta.container, baseMeta.program) : null;
+        Nca updProg = updMeta != null ? openNcaByName(updMeta.container, updMeta.program) : null;
         ExtractResult result = new ExtractResult();
         result.titleId = appId;
         if (updProg != null) {
@@ -1472,17 +1520,117 @@ public final class RupeeXImporter {
                 }
             }
             result.updateDone = true;
-            result.name = controlName(c, updMeta);
-            if (result.name == null || result.name.isEmpty()) result.name = controlName(c, baseMeta);
+            result.name = controlName(updMeta.container, updMeta);
+            if (result.name == null || result.name.isEmpty()) result.name = controlName(baseMeta.container, baseMeta);
+            extractDlcs(metas, appId, gameDir, progress, result);
             return result;
         }
         if (baseProg == null)
-            throw new ImportException("No se encontro el programa del juego en " + containerFile.getName());
+            throw new ImportException("No se encontro el programa del juego en " + baseMeta.sourceFile.getName());
         result.version = baseMeta.version;
         extractProgram(baseProg, new File(gameDir, "base"), progress);
         result.baseDone = true;
-        result.name = controlName(c, baseMeta);
+        result.name = controlName(baseMeta.container, baseMeta);
+        extractDlcs(metas, appId, gameDir, progress, result);
         return result;
+    }
+
+    private static long parseHex16(String s) {
+        try { return Long.parseUnsignedLong(s == null ? "" : s.trim(), 16); }
+        catch (Exception e) { return 0; }
+    }
+
+    /** Indice AOC de un DLC (su carpeta en DM_AOC_DIR): titulo DLC - base - 0x1000
+     *  (el mismo calculo que scripts/pack_dump.py dlc_index), o -1 si no es de esta base. */
+    private static int dlcIndex(String appIdHex, String dlcTitleIdHex) {
+        long app = parseHex16(appIdHex) & 0x00FFFFFFFFFFFFFFL;
+        long tid = parseHex16(dlcTitleIdHex) & 0x00FFFFFFFFFFFFFFL;
+        long idx = tid - (app & ~0xFFL) - 0x1000L;
+        return idx > 0 && idx <= 2000 ? (int) idx : -1;
+    }
+
+    /** True si el titulo cae en el rango de DLC de la base (base + 0x1000 o mas, misma base alta):
+     *  cubre el parche de un DLC, cuyo Title ID es el del DLC mas 0x800. */
+    private static boolean inDlcRange(long titleId, long appId) {
+        return appId != 0 && titleId != 0
+                && (titleId & ~0xFFFFL) == (appId & ~0xFFFFL)
+                && (titleId & 0xFFFFL) >= 0x1000L;
+    }
+
+    /**
+     * Extrae cada DLC (su RomFS) a {@code gameDir/aoc/<indice>/}, que es lo que el
+     * host monta desde DM_AOC_DIR (hle_fs.c aoc_dir: subcarpeta numerica = RomFS del
+     * add-on). Por familia de DLC manda su version mas alta —un parche de DLC se
+     * enlaza contra su propia base igual que la actualizacion del juego—; si un DLC
+     * no se puede leer se avisa y el juego corre sin el, como hace el host.
+     */
+    private void extractDlcs(List<MetaTitle> metas, String appId, File gameDir,
+                             Progress progress, ExtractResult result) throws ImportException {
+        long app = parseHex16(appId);
+        Map<String, List<MetaTitle>> byDlc = new LinkedHashMap<>();
+        for (MetaTitle m : metas) {
+            String key = null;
+            if (m.kind == 2 && appId.equals(m.appIdHex)) key = m.titleIdHex;
+            else if (m.kind == 1 && inDlcRange(parseHex16(m.titleIdHex), app))
+                key = hex64(parseHex16(m.titleIdHex) & ~0xFFFL);   // familia: el titulo del DLC
+            if (key != null) byDlc.computeIfAbsent(key, k -> new ArrayList<>()).add(m);
+        }
+        List<String> keys = new ArrayList<>(byDlc.keySet());
+        java.util.Collections.sort(keys);
+        for (String dlcId : keys) {
+            List<MetaTitle> fam = byDlc.get(dlcId);
+            int index = dlcIndex(appId, dlcId);
+            if (index <= 0) {
+                result.addWarning("DLC " + dlcId + " no pertenece a " + appId + ": omitido");
+                continue;
+            }
+            MetaTitle chosen = null, dlcBase = null;
+            for (MetaTitle m : fam) {
+                if (chosen == null || m.version > chosen.version
+                        || (m.version == chosen.version && m.kind == 1 && chosen.kind != 1)) chosen = m;
+                if (m.kind == 2 && (dlcBase == null || m.version < dlcBase.version)) dlcBase = m;
+            }
+            try {
+                Nca prog = openNcaByName(chosen.container, chosen.program);
+                Nca use = prog != null && prog.findSection(FS_ROMFS) != null ? prog : null;
+                if (use == null && chosen.data != null && !chosen.data.isEmpty()) {
+                    Nca dn = openNcaByName(chosen.container, chosen.data);
+                    if (dn != null && dn.findSection(FS_ROMFS) != null) use = dn;
+                }
+                if (use == null) {
+                    result.addWarning("DLC " + dlcId + " sin RomFS legible en " + chosen.sourceFile.getName() + ": omitido");
+                    continue;
+                }
+                if (use == prog) {
+                    Nca dlcBaseProg = dlcBase != null && dlcBase != chosen
+                            ? openNcaByName(dlcBase.container, dlcBase.program) : null;
+                    linkPatchIfNeeded(dlcBaseProg, prog);
+                }
+                File dest = new File(new File(gameDir, "aoc"), String.valueOf(index));
+                if (extractRomfsTree(use, dest, progress)) {
+                    result.dlcCount++;
+                    String nm = controlName(chosen.container, chosen);
+                    result.dlcTitles.add(dlcId + " (#" + index + ")" + (nm == null || nm.isEmpty() ? "" : " " + nm));
+                }
+            } catch (ImportException e) {
+                if (cancelled) throw e;
+                result.addWarning("DLC " + dlcId + " no extraido: " + e.getMessage());
+            }
+        }
+    }
+
+    /** Escribe solo el arbol RomFS de un NCA en destDir (el DLC en aoc/<indice>/). */
+    private boolean extractRomfsTree(Nca n, File destDir, Progress progress) throws ImportException {
+        Section rom = n.findSection(FS_ROMFS);
+        if (rom == null) return false;
+        try {
+            Node tree = romfsTree(n, rom);
+            extractTotal += treeBytes(tree);
+            writeNode(tree, destDir, progress);
+            return true;
+        } catch (IOException ioe) {
+            throw new ImportException(n.entry.name + ": error de escritura (" + ioe.getMessage() + ")");
+        }
     }
 
     private void extractProgram(Nca n, File destBase, Progress progress) throws ImportException {

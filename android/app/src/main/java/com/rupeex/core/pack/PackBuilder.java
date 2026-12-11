@@ -3,6 +3,7 @@ package com.rupeex.core.pack;
 import android.content.Context;
 
 import java.io.File;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 
@@ -94,9 +95,18 @@ public final class PackBuilder {
 
     /** Extrae tu copia (NSP/XCI/NCA) a gameDir/base/... con el importador propio. 0 = bien. */
     public static int extractDump(File container, File gameDir, Step step) {
+        return extractDump(java.util.Collections.singletonList(container), gameDir, step);
+    }
+
+    /**
+     * Extrae el grupo de archivos sueltos elegidos (base + actualizacion mas
+     * nueva + DLC, en archivos separados o en uno solo) con el importador
+     * propio. 0 = bien.
+     */
+    public static int extractDump(List<File> containers, File gameDir, Step step) {
         try {
             RupeeXImporter.cancelled = false;
-            RupeeXImporter.ExtractResult r = importer().extract(container, gameDir,
+            RupeeXImporter.ExtractResult r = importer().extract(containers, gameDir,
                     (label, done, total) -> {
                         if (RupeeXImporter.cancelled) throw new RuntimeException("cancelled");
                         step.onStep(label, done, total);
@@ -107,6 +117,275 @@ public final class PackBuilder {
             lastError = e.getMessage();
             return -1;
         }
+    }
+
+    /** Titulos de un archivo (base/update/DLC que trae), o lista vacia si no se pudo leer. */
+    public static List<RupeeXImporter.Title> probeTitles(File file) {
+        try {
+            List<RupeeXImporter.Title> t = importer().probe(file);
+            return t != null ? t : new java.util.ArrayList<>();
+        } catch (Exception e) {
+            return new java.util.ArrayList<>();
+        }
+    }
+
+    private static long parseHex16(String s) {
+        try { return Long.parseUnsignedLong(s == null ? "" : s.trim(), 16); }
+        catch (Exception e) { return 0; }
+    }
+
+    /** True si el titulo pertenece al juego de {@code appId}: su aplicacion es la
+     *  base, su Title ID cae en la base (actualizacion) o en el rango de DLC
+     *  (base + 0x1000 o mas, incluido el parche de un DLC = DLC + 0x800). */
+    public static boolean relatedTitle(RupeeXImporter.Title t, String appId) {
+        if (t == null || appId == null || appId.isEmpty()) return false;
+        if (appId.equalsIgnoreCase(t.appId)) return true;
+        long tid = parseHex16(t.titleId), app = parseHex16(appId);
+        if (tid == 0 || app == 0) return false;
+        if ((tid & ~0xFFFL) == app) return true;
+        return (tid & ~0xFFFFL) == (app & ~0xFFFFL) && (tid & 0xFFFFL) >= 0x1000L;
+    }
+
+    private static boolean isMainUpdate(RupeeXImporter.Title t, String appId) {
+        if (t == null || t.kind != 1) return false;
+        if (appId != null && appId.equalsIgnoreCase(t.appId)) return true;
+        long tid = parseHex16(t.titleId), app = parseHex16(appId);
+        return tid != 0 && app != 0 && (tid & ~0xFFFL) == app;
+    }
+
+    /** Grupo de archivos del mismo juego en una carpeta (base, actualizaciones y DLC sueltos). */
+    public static final class GameGroup {
+        public String appId = "";
+        public String name = "";
+        public final List<RupeeXImporter.Title> titles = new ArrayList<>();
+
+        public RupeeXImporter.Title baseTitle() {
+            RupeeXImporter.Title best = null;
+            for (RupeeXImporter.Title t : titles)
+                if (t.kind == 0 && (best == null || t.version > best.version)) best = t;
+            return best;
+        }
+
+        public RupeeXImporter.Title newestUpdate() {
+            RupeeXImporter.Title best = null;
+            for (RupeeXImporter.Title t : titles)
+                if (isMainUpdate(t, appId) && (best == null || t.version > best.version)) best = t;
+            return best;
+        }
+
+        public long maxUpdateVersion() {
+            RupeeXImporter.Title u = newestUpdate();
+            return u != null ? u.version : 0;
+        }
+
+        public String selector() {
+            RupeeXImporter.Title u = newestUpdate();
+            return u != null ? "updates/" + u.version : "base";
+        }
+
+        /** DLC por familia (su Title ID): manda la version mas alta de cada uno. */
+        public java.util.Map<String, RupeeXImporter.Title> dlcByTitleId() {
+            java.util.Map<String, RupeeXImporter.Title> out = new java.util.LinkedHashMap<>();
+            long app = parseHex16(appId);
+            for (RupeeXImporter.Title t : titles) {
+                String key = null;
+                if (t.kind == 2 && appId.equalsIgnoreCase(t.appId)) key = t.titleId.toUpperCase(Locale.ROOT);
+                else if (t.kind == 1 && !isMainUpdate(t, appId)) {
+                    long tid = parseHex16(t.titleId);
+                    if (app != 0 && (tid & ~0xFFFFL) == (app & ~0xFFFFL) && (tid & 0xFFFFL) >= 0x1000L)
+                        key = String.format(Locale.ROOT, "%016X", tid & ~0xFFFL);
+                }
+                if (key == null || key.isEmpty()) continue;
+                RupeeXImporter.Title ex = out.get(key);
+                if (ex == null || t.version > ex.version) out.put(key, t);
+            }
+            return out;
+        }
+
+        /**
+         * Archivos que hay que abrir para extraer el pack: el de la base, el de
+         * la actualizacion mas nueva y uno por cada DLC (si todo viene en un
+         * solo archivo combinado, la lista tiene un solo archivo). Las
+         * actualizaciones intermedias no se abren: el dump final es la mas
+         * nueva ya parcheada contra la base, igual que hacia el lanzador
+         * original con un archivo completo.
+         */
+        public List<File> filesToExtract(File chosen) {
+            List<File> out = new ArrayList<>();
+            addFile(out, baseTitle());
+            addFile(out, newestUpdate());
+            for (RupeeXImporter.Title d : dlcByTitleId().values()) addFile(out, d);
+            if (out.isEmpty() && chosen != null) out.add(chosen);
+            return out;
+        }
+
+        private static void addFile(List<File> out, RupeeXImporter.Title t) {
+            if (t == null || t.filePath == null || t.filePath.isEmpty()) return;
+            File f = new File(t.filePath);
+            for (File e : out) if (e.getAbsolutePath().equals(f.getAbsolutePath())) return;
+            out.add(f);
+        }
+    }
+
+    private static boolean isGameArchiveName(String name) {
+        if (name == null) return false;
+        String ln = name.toLowerCase(Locale.ROOT);
+        return ln.endsWith(".nsp") || ln.endsWith(".xci") || ln.endsWith(".nca");
+    }
+
+    /**
+     * Sondea el archivo elegido y sus hermanos de carpeta (mismo nivel, como
+     * escanea la biblioteca) y devuelve el grupo del juego: base, todas las
+     * actualizaciones y todos los DLC encontrados, cada titulo con su archivo.
+     * Sondear solo lee cabeceras CNMT/control (no los juegos enteros), asi que
+     * es barato aunque la carpeta tenga varios titulos.
+     */
+    public static GameGroup probeGroup(File chosen) throws Exception {
+        List<RupeeXImporter.Title> self = importer().probe(chosen);
+        if (self == null || self.isEmpty()) return null;
+        String appId = null;
+        for (RupeeXImporter.Title t : self) if (t.kind == 0) { appId = t.appId; break; }
+        if (appId == null || appId.isEmpty()) appId = self.get(0).appId;
+        if (appId == null || appId.isEmpty()) return null;
+        appId = appId.toUpperCase(Locale.ROOT);
+
+        GameGroup g = new GameGroup();
+        g.appId = appId;
+        java.util.Map<String, RupeeXImporter.Title> seen = new java.util.LinkedHashMap<>();
+        addGroupTitles(g, seen, self, appId);
+
+        File parent = chosen.getParentFile();
+        File[] sibs = parent != null ? parent.listFiles((d, n) -> isGameArchiveName(n)) : null;
+        if (sibs != null) {
+            java.util.Arrays.sort(sibs, java.util.Comparator.comparing(File::getName));
+            String chosenPath = chosen.getAbsolutePath();
+            for (File sib : sibs) {
+                if (sib.getAbsolutePath().equals(chosenPath)) continue;
+                try {
+                    addGroupTitles(g, seen, importer().probe(sib), appId);
+                } catch (Exception ignored) {
+                    // Un hermano ilegible no bloquea el grupo: simplemente no aporta.
+                }
+            }
+        }
+        RupeeXImporter.Title b = g.baseTitle();
+        RupeeXImporter.Title u = g.newestUpdate();
+        if (b != null && b.name != null && !b.name.isEmpty()) g.name = b.name;
+        else if (u != null && u.name != null && !u.name.isEmpty()) g.name = u.name;
+        else for (RupeeXImporter.Title t : g.titles)
+            if (t.name != null && !t.name.isEmpty()) { g.name = t.name; break; }
+        return g;
+    }
+
+    private static void addGroupTitles(GameGroup g, java.util.Map<String, RupeeXImporter.Title> seen,
+                                       List<RupeeXImporter.Title> ts, String appId) {
+        if (ts == null) return;
+        for (RupeeXImporter.Title t : ts) {
+            if (!relatedTitle(t, appId)) continue;
+            String key = t.kind + "|" + t.titleId.toUpperCase(Locale.ROOT) + "|" + t.version;
+            RupeeXImporter.Title ex = seen.get(key);
+            if (ex == null) {
+                seen.put(key, t);
+                g.titles.add(t);
+            } else if ((ex.name == null || ex.name.isEmpty()) && t.name != null && !t.name.isEmpty()) {
+                ex.name = t.name;
+                ex.publisher = t.publisher;
+            }
+        }
+    }
+
+    /** "v9.0.0" desde la version CNMT (major<<16 | minor<<8 | patch). */
+    public static String formatVersion(long v) {
+        return "v" + (v >> 16) + "." + ((v >> 8) & 0xFF) + "." + (v & 0xFF);
+    }
+
+    /** Indice AOC de un DLC para su rotulo (#1, #2...): el mismo calculo del importador. */
+    public static int dlcIndexOf(String appId, String dlcTitleId) {
+        long app = parseHex16(appId) & 0x00FFFFFFFFFFFFFFL;
+        long tid = parseHex16(dlcTitleId) & 0x00FFFFFFFFFFFFFFL;
+        long idx = tid - (app & ~0xFFL) - 0x1000L;
+        return idx > 0 && idx <= 2000 ? (int) idx : 0;
+    }
+
+    /**
+     * Texto del contenido de un juego, por secciones separadas (base,
+     * actualizaciones, DLC), para el menu de pulsacion larga. Cada titulo
+     * marcado inPack se rotula como incluido en el pack creado.
+     */
+    public static String describeContents(List<RupeeXImporter.Title> titles, String appId) {
+        StringBuilder sb = new StringBuilder();
+        if (titles == null || titles.isEmpty()) {
+            return "No se encontro contenido legible de este juego.\n"
+                    + "Si son archivos NSP/XCI sueltos, revisa tus prod.keys en Ajustes "
+                    + "para que RupeeX pueda leerlos.";
+        }
+        String app = appId;
+        if (app == null || app.isEmpty()) {
+            for (RupeeXImporter.Title t : titles) if (t.kind == 0) { app = t.appId; break; }
+            if (app == null || app.isEmpty()) app = titles.get(0).appId;
+        }
+        final String appIdF = app == null ? "" : app.toUpperCase(Locale.ROOT);
+
+        List<RupeeXImporter.Title> bases = new ArrayList<>();
+        List<RupeeXImporter.Title> updates = new ArrayList<>();
+        for (RupeeXImporter.Title t : titles) {
+            if (t.kind == 0) bases.add(t);
+            else if (isMainUpdate(t, appIdF)) updates.add(t);
+        }
+        java.util.Comparator<RupeeXImporter.Title> byVersionDesc =
+                (a, b) -> Long.compare(b.version, a.version);
+        bases.sort(byVersionDesc);
+        updates.sort(byVersionDesc);
+
+        GameGroup tmp = new GameGroup();
+        tmp.appId = appIdF;
+        tmp.titles.addAll(titles);
+        java.util.Map<String, RupeeXImporter.Title> dlcs = tmp.dlcByTitleId();
+        List<String> dlcKeys = new ArrayList<>(dlcs.keySet());
+        java.util.Collections.sort(dlcKeys);
+
+        sb.append("BASE\n");
+        if (bases.isEmpty()) sb.append("\u2022 Ninguna encontrada\n");
+        for (RupeeXImporter.Title t : bases) appendTitleLine(sb, t, "Base");
+        sb.append("\nACTUALIZACIONES (").append(updates.size()).append(")\n");
+        if (updates.isEmpty()) sb.append("\u2022 Ninguna encontrada\n");
+        long maxUpd = updates.isEmpty() ? -1 : updates.get(0).version;
+        for (RupeeXImporter.Title t : updates) {
+            sb.append("\u2022 ").append(formatVersion(t.version))
+                    .append(" (version ").append(t.version).append(")");
+            if (t.version == maxUpd && t.inPack) sb.append(" [la que usa el pack]");
+            sb.append("\n  ").append(fileLine(t)).append(packSuffix(t)).append("\n");
+        }
+        sb.append("\nDLC (").append(dlcs.size()).append(")\n");
+        if (dlcs.isEmpty()) sb.append("\u2022 Ninguno encontrado\n");
+        for (String key : dlcKeys) {
+            RupeeXImporter.Title t = dlcs.get(key);
+            int idx = dlcIndexOf(appIdF, key);
+            sb.append("\u2022 DLC #").append(idx > 0 ? idx : "?").append("  ").append(key);
+            if (t.name != null && !t.name.isEmpty()) sb.append("  ").append(t.name);
+            sb.append("\n  ").append(fileLine(t)).append(packSuffix(t)).append("\n");
+        }
+        sb.append("\nAl crear el pack, RupeeX usa la actualizacion mas nueva "
+                + "y deja cada DLC en el pack.");
+        return sb.toString();
+    }
+
+    private static String fileLine(RupeeXImporter.Title t) {
+        if (t.fileName != null && !t.fileName.isEmpty()) return t.fileName;
+        if (t.filePath != null && !t.filePath.isEmpty()) return new File(t.filePath).getName();
+        return t.titleId;
+    }
+
+    private static String packSuffix(RupeeXImporter.Title t) {
+        return t.inPack ? "  [incluido en el pack]" : "  [en tu carpeta]";
+    }
+
+    private static void appendTitleLine(StringBuilder sb, RupeeXImporter.Title t, String what) {
+        sb.append("\u2022 ");
+        if (t.name != null && !t.name.isEmpty()) sb.append(t.name).append("  ");
+        sb.append("(").append(t.titleId).append(")");
+        if (t.version > 0) sb.append("  ").append(formatVersion(t.version));
+        sb.append("\n  ").append(fileLine(t)).append(packSuffix(t)).append("\n");
     }
 
     /**

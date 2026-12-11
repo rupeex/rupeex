@@ -33,6 +33,11 @@ public class GameListAdapter extends RecyclerView.Adapter<GameListAdapter.GameVi
 
     public interface OnGameClickListener {
         void onGameClick(Prediction prediction);
+
+        /** Pulsacion larga sobre un juego (menu de contenido/acciones). true = consumido. */
+        default boolean onGameLongClick(Prediction prediction) {
+            return false;
+        }
     }
 
     public GameListAdapter(Context context, List<Prediction> predictions, OnGameClickListener clickListener) {
@@ -81,6 +86,14 @@ public class GameListAdapter extends RecyclerView.Adapter<GameListAdapter.GameVi
             if (clickListener != null) {
                 clickListener.onGameClick(p);
             }
+        });
+
+        // Pulsacion larga: menu con el contenido del juego (actualizaciones y DLC)
+        holder.itemView.setOnLongClickListener(v -> {
+            if (clickListener != null) {
+                return clickListener.onGameLongClick(p);
+            }
+            return false;
         });
     }
 

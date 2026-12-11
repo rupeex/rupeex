@@ -459,8 +459,17 @@ public class GameActivity extends AppCompatActivity {
 
         String addonsUri = prefs.getString(RupeeXSettingsActivity.PREF_ADDONS_URI, null);
         String addonsPath = addonsUri != null ? safToPosix(addonsUri) : null;
-        if (addonsPath != null && new File(addonsPath).isDirectory()) {
-            envList.add("DM_AOC_DIR=" + addonsPath);
+        // DLC del propio pack (aoc/<indice>/ extraidos al crearlo desde los NSP
+        // sueltos) primero; si no, la carpeta de add-ons elegida en Ajustes.
+        String aocPath = null;
+        File packAoc = packDir != null ? new File(packDir, "aoc") : null;
+        if (packAoc != null && packAoc.isDirectory()) {
+            String[] aocEnts = packAoc.list();
+            if (aocEnts != null && aocEnts.length > 0) aocPath = packAoc.getAbsolutePath();
+        }
+        if (aocPath == null && addonsPath != null && new File(addonsPath).isDirectory()) aocPath = addonsPath;
+        if (aocPath != null) {
+            envList.add("DM_AOC_DIR=" + aocPath);
         }
 
         File fontsDir = new File(new File(getFilesDir(), "firmware"), "fonts");

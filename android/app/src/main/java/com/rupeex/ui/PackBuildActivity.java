@@ -2,6 +2,7 @@ package com.rupeex.ui;
 
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.net.Uri;
 import android.os.Bundle;
 import android.view.Gravity;
 import android.view.View;
@@ -11,7 +12,9 @@ import android.widget.ProgressBar;
 import android.widget.TextView;
 
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.documentfile.provider.DocumentFile;
 
+import com.rupeex.core.importer.RupeeXImporter;
 import com.rupeex.core.pack.PackBuilder;
 
 import java.io.File;
@@ -41,6 +44,9 @@ public class PackBuildActivity extends AppCompatActivity {
     private Button btnDeleteSource;
     private Button btnBack;
     private File sourceFile;
+    /** Todos los archivos del grupo usados al crear el pack (base/update/DLC sueltos o uno solo). */
+    private java.util.List<File> sourceFiles = new java.util.ArrayList<>();
+    private String sourceUri;
     private volatile boolean cancelled = false;
     private volatile boolean working = true;
     private String playPath;
@@ -140,6 +146,7 @@ public class PackBuildActivity extends AppCompatActivity {
 
         String gamePath = getIntent().getStringExtra("game_path");
         String gameName = getIntent().getStringExtra("game_name");
+        sourceUri = getIntent().getStringExtra("source_uri");
         new Thread(() -> build(gamePath, gameName), "rupeex-crear-pack").start();
     }
 
@@ -264,19 +271,39 @@ public class PackBuildActivity extends AppCompatActivity {
             String titleId;
             String name = gameName;
             String selector = "base";
+            PackBuilder.GameGroup group = null;
+            java.util.List<File> groupFiles = new java.util.ArrayList<>();
+            groupFiles.add(source);
             if (isGameFile) {
                 setStep("Analizando tu copia del juego...", 1, 2);
-                PackBuilder.ProbeInfo probe = PackBuilder.probe(source);
-                if (probe == null || probe.titleId == null || probe.titleId.isEmpty()) {
-                    String detail = PackBuilder.lastError();
-                    fail("No se pudo identificar el juego en:\n" + source.getName()
-                            + (detail != null && !detail.isEmpty() ? "\n\nDetalle: " + detail : "")
-                            + "\n\nRevisa que sean tus prod.keys correctas (el archivo prod.keys, no el .zip).");
-                    return;
+                try { group = PackBuilder.probeGroup(source); } catch (Exception ignored) { group = null; }
+                // Si el archivo elegido llego copiado por SAF a la cache, sus hermanos
+                // (base/update/DLC sueltos) siguen en la carpeta original: se copian
+                // los relacionados (por Title ID del nombre) y se re-sondea el grupo.
+                if ((group == null || group.baseTitle() == null) && sourceUri != null
+                        && source.getParentFile() != null && isAppPrivate(source.getParentFile())) {
+                    if (copySafSiblings(source) > 0) {
+                        try { group = PackBuilder.probeGroup(source); } catch (Exception ignored) { group = null; }
+                    }
                 }
-                titleId = probe.titleId;
-                if (probe.name != null && !probe.name.isEmpty()) name = probe.name;
-                selector = probe.selector;
+                if (group != null && !group.titles.isEmpty()) {
+                    titleId = group.appId;
+                    if (group.name != null && !group.name.isEmpty()) name = group.name;
+                    selector = group.selector();
+                    groupFiles = group.filesToExtract(source);
+                } else {
+                    PackBuilder.ProbeInfo probe = PackBuilder.probe(source);
+                    if (probe == null || probe.titleId == null || probe.titleId.isEmpty()) {
+                        String detail = PackBuilder.lastError();
+                        fail("No se pudo identificar el juego en:\n" + source.getName()
+                                + (detail != null && !detail.isEmpty() ? "\n\nDetalle: " + detail : "")
+                                + "\n\nRevisa que sean tus prod.keys correctas (el archivo prod.keys, no el .zip).");
+                        return;
+                    }
+                    titleId = probe.titleId;
+                    if (probe.name != null && !probe.name.isEmpty()) name = probe.name;
+                    selector = probe.selector;
+                }
             } else if (isCompressed) {
                 fail("Los NSZ/XCZ comprimidos aun no los lee el importador propio de RupeeX.\n"
                         + "Usa el NSP o XCI sin comprimir de tu mismo juego.");
@@ -304,7 +331,7 @@ public class PackBuildActivity extends AppCompatActivity {
             if (isGameFile) {
                 beginStage(3, 38, "Extrayendo tu copia con el importador RupeeX... "
                         + "(no cierres la app)");
-                int wr = PackBuilder.extractDump(source, packDir, stepUi);
+                int wr = PackBuilder.extractDump(groupFiles, packDir, stepUi);
                 if (wr != 0) {
                     fail("No se pudo extraer tu copia.\n" + PackBuilder.lastError());
                     return;
@@ -352,19 +379,39 @@ public class PackBuildActivity extends AppCompatActivity {
                 return;
             }
 
-            // Registro del pack (selector del romfs para jugarlo luego)
+            // Registro del pack (selector del romfs para jugarlo luego). Guarda
+            // tambien cada archivo del grupo y cada titulo encontrado, para que
+            // el menu de contenido de la biblioteca liste base, actualizaciones
+            // y DLC tal como quedaron en el pack.
             try (FileOutputStream fos = new FileOutputStream(new File(effectivePackDir, "rupeex-pack.txt"))) {
-                String rec = "title_id=" + titleId + "\nselector=" + selector
-                        + "\nname=" + (name == null ? "" : name.replace("\n", " "))
-                        + "\nsource=" + source.getAbsolutePath() + "\n";
-                fos.write(rec.getBytes(StandardCharsets.UTF_8));
+                StringBuilder rec = new StringBuilder();
+                rec.append("title_id=").append(titleId).append("\nselector=").append(selector)
+                        .append("\nname=").append(name == null ? "" : name.replace("\n", " "))
+                        .append("\nsource=").append(source.getAbsolutePath()).append("\n");
+                for (File gf : groupFiles) rec.append("pack_source=").append(gf.getAbsolutePath()).append("\n");
+                if (group != null) {
+                    rec.append("update_version=").append(group.maxUpdateVersion()).append("\n");
+                    rec.append("dlc_count=").append(group.dlcByTitleId().size()).append("\n");
+                    for (RupeeXImporter.Title t : group.titles) {
+                        rec.append("pack_file_title=").append(t.kind).append("\t")
+                                .append(t.titleId == null ? "" : t.titleId).append("\t")
+                                .append(t.version).append("\t")
+                                .append(t.fileName == null ? "" : t.fileName).append("\t")
+                                .append(t.name == null ? "" : t.name.replace("\n", " ").replace("\t", " "))
+                                .append("\n");
+                    }
+                }
+                fos.write(rec.toString().getBytes(StandardCharsets.UTF_8));
             } catch (Exception ignored) {}
 
             playPath = effectivePackDir.getAbsolutePath();
             playTitleId = titleId;
             playName = name;
             working = false;
-            if (isGameFile) sourceFile = source;
+            if (isGameFile) {
+                sourceFile = source;
+                sourceFiles = new java.util.ArrayList<>(groupFiles);
+            }
             final String readyName = name;
             final File readyPackDir = effectivePackDir;
             final boolean canDelete = sourceFile != null && sourceFile.isFile();
@@ -378,7 +425,11 @@ public class PackBuildActivity extends AppCompatActivity {
                 progress.setProgress(1000);
                 btnCancel.setVisibility(View.GONE);
                 btnPlay.setVisibility(View.VISIBLE);
-                if (canDelete) btnDeleteSource.setVisibility(View.VISIBLE);
+                if (canDelete) {
+                    btnDeleteSource.setVisibility(View.VISIBLE);
+                    if (sourceFiles.size() > 1)
+                        btnDeleteSource.setText("Borrar los archivos originales y liberar espacio");
+                }
                 btnBack.setVisibility(View.VISIBLE);
             });
         } catch (RuntimeException e) {
@@ -388,25 +439,93 @@ public class PackBuildActivity extends AppCompatActivity {
         }
     }
 
-    /** Borra el .xci/.nsp original ya convertido en pack, con confirmacion. */
+    /**
+     * Cuando el archivo elegido llego copiado por SAF a la cache, copia a la
+     * misma carpeta de cache los hermanos que parecen del mismo juego (Title
+     * ID del nombre en la base del juego o en su rango de DLC), para que
+     * probeGroup los vea como grupo. Devuelve cuantos se copiaron.
+     */
+    private int copySafSiblings(File source) {
+        int copied = 0;
+        try {
+            String chosenId = PackBuilder.titleIdInName(source.getName());
+            if (chosenId == null || chosenId.length() != 16) return 0;
+            long app;
+            try { app = Long.parseUnsignedLong(chosenId, 16) & ~0xFFFL; }
+            catch (Exception e) { return 0; }
+            DocumentFile doc = DocumentFile.fromSingleUri(this, Uri.parse(sourceUri));
+            if (doc == null) return 0;
+            DocumentFile parent = doc.getParentFile();
+            if (parent == null) return 0;
+            File dir = source.getParentFile();
+            if (dir == null) return 0;
+            for (DocumentFile child : parent.listFiles()) {
+                if (cancelled) break;
+                if (!child.isFile()) continue;
+                String cname = child.getName();
+                if (cname == null || cname.equals(source.getName())) continue;
+                String ln = cname.toLowerCase(Locale.ROOT);
+                if (!(ln.endsWith(".nsp") || ln.endsWith(".xci") || ln.endsWith(".nca"))) continue;
+                String sid = PackBuilder.titleIdInName(cname);
+                if (sid == null || sid.length() != 16) continue;
+                long tid;
+                try { tid = Long.parseUnsignedLong(sid, 16); } catch (Exception e) { continue; }
+                boolean rel = (tid & ~0xFFFL) == app
+                        || ((tid & ~0xFFFFL) == (app & ~0xFFFFL) && (tid & 0xFFFFL) >= 0x1000L);
+                if (!rel) continue;
+                File dest = new File(dir, cname);
+                long len = child.length();
+                if (dest.isFile() && len > 0 && dest.length() == len) continue;
+                setStep("Copiando archivos relacionados de tu juego: " + cname, 0, -1);
+                try (java.io.InputStream in = getContentResolver().openInputStream(child.getUri());
+                     FileOutputStream out = new FileOutputStream(dest)) {
+                    if (in == null) continue;
+                    byte[] buf = new byte[1 << 20];
+                    int n;
+                    while ((n = in.read(buf)) > 0) {
+                        if (cancelled) throw new java.io.IOException("cancelled");
+                        out.write(buf, 0, n);
+                    }
+                }
+                copied++;
+            }
+        } catch (Exception ignored) {}
+        return copied;
+    }
+
+    /** Borra los .xci/.nsp originales ya convertidos en pack, con confirmacion. */
     private void confirmDeleteSource() {
-        final File src = sourceFile;
-        if (src == null || !src.isFile()) return;
-        long mb = Math.round(src.length() / (1024.0 * 1024.0));
+        final java.util.List<File> files = new java.util.ArrayList<>();
+        for (File f : sourceFiles) if (f != null && f.isFile()) files.add(f);
+        if (files.isEmpty() && sourceFile != null && sourceFile.isFile()) files.add(sourceFile);
+        if (files.isEmpty()) return;
+        long totalMb = 0;
+        StringBuilder list = new StringBuilder();
+        for (File f : files) {
+            long mb = Math.round(f.length() / (1024.0 * 1024.0));
+            totalMb += mb;
+            list.append("\u2022 ").append(f.getName()).append(" (").append(mb).append(" MB)\n");
+        }
+        final long freedMb = totalMb;
+        final boolean plural = files.size() > 1;
         new android.app.AlertDialog.Builder(this)
-                .setTitle("Borrar el archivo original")
+                .setTitle(plural ? "Borrar los archivos originales" : "Borrar el archivo original")
                 .setMessage("El pack ya quedo creado y listo para jugar.\n\n"
-                        + src.getName() + " (" + mb + " MB)\n\n"
-                        + "Si lo borras recuperas ese espacio. Esto no se puede deshacer: "
+                        + list.toString()
+                        + "\nSi los borras recuperas ese espacio (" + freedMb + " MB). Esto no se puede deshacer: "
                         + "para volver a crearlo necesitarias tu copia del juego otra vez.")
                 .setPositiveButton("Si, borrar", (d, w) -> new Thread(() -> {
-                    boolean ok = src.delete();
-                    final String msg = ok
-                            ? "Archivo original borrado. Liberados " + mb + " MB."
-                            : "No se pudo borrar el archivo (permiso del sistema). "
-                              + "Borralo desde tu explorador de archivos.";
+                    int okCount = 0;
+                    for (File f : files) if (f.delete()) okCount++;
+                    final int okFinal = okCount;
+                    final String msg = okCount == files.size()
+                            ? (plural ? "Archivos originales borrados. Liberados " + freedMb + " MB."
+                                      : "Archivo original borrado. Liberados " + freedMb + " MB.")
+                            : "Se borraron " + okCount + " de " + files.size() + " archivos. "
+                              + "Los demas no se pudieron borrar (permiso del sistema); "
+                              + "borralos desde tu explorador de archivos.";
                     runOnUiThread(() -> {
-                        if (ok) btnDeleteSource.setVisibility(View.GONE);
+                        if (okFinal == files.size()) btnDeleteSource.setVisibility(View.GONE);
                         tvStep.setText(tvStep.getText() + "\n\n" + msg);
                         android.widget.Toast.makeText(this, msg, android.widget.Toast.LENGTH_LONG).show();
                     });
