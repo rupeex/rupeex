@@ -288,11 +288,11 @@ public class RupeeXMainActivity extends AppCompatActivity implements GameListAda
         updateViewLabel();
     }
 
-    private static final String[] TAB_SHORT = {"Bien", "Regular", "Dificil", "XCI/NSP"};
+    private static final String[] TAB_SHORT = {"Bien", "Regular", "Difícil", "XCI/NSP"};
     private static final String[] TAB_LONG = {
-            "Correra bien (packs listos)",
+            "Correrá bien (packs listos)",
             "Regular (packs listos)",
-            "Dificil / no corre (packs listos)",
+            "Difícil / no corre (packs listos)",
             "XCI / NSP (archivos para crear packs)"};
 
     private void updateFilterLabel() {
@@ -303,7 +303,7 @@ public class RupeeXMainActivity extends AppCompatActivity implements GameListAda
 
     private void updateViewLabel() {
         if (btnBarView != null) {
-            btnBarView.setText(gridView ? "Vista: Cuadricula" : "Vista: Lista");
+            btnBarView.setText(gridView ? "Vista: Cuadrícula" : "Vista: Lista");
         }
     }
 
