@@ -98,18 +98,25 @@ public final class PackBuilder {
         return extractDump(java.util.Collections.singletonList(container), gameDir, step);
     }
 
-    /**
-     * Extrae el grupo de archivos sueltos elegidos (base + actualizacion mas
-     * nueva + DLC, en archivos separados o en uno solo) con el importador
-     * propio. 0 = bien.
+    /** Extrae el grupo de archivos sueltos elegidos (base + actualizacion mas
+     *  nueva + DLC, en archivos separados o en uno solo) con el importador
+     *  propio. 0 = bien.
      */
     public static int extractDump(List<File> containers, File gameDir, Step step) {
+        return extractDump(null, containers, gameDir, step);
+    }
+
+    /** Como extractDump pero con el texto de progreso en el idioma de la app (ctx). */
+    public static int extractDump(Context ctx, List<File> containers, File gameDir, Step step) {
         try {
             RupeeXImporter.cancelled = false;
             RupeeXImporter.ExtractResult r = importer().extract(containers, gameDir,
                     (label, done, total) -> {
                         if (RupeeXImporter.cancelled) throw new RuntimeException("cancelled");
-                        step.onStep(label, done, total);
+                        String shown = label;
+                        if (ctx != null && "Extrayendo tu copia del juego...".equals(label))
+                            shown = ctx.getString(com.rupeex.R.string.extracting_copy);
+                        step.onStep(shown, done, total);
                     });
             if (r.warning != null && !r.warning.isEmpty()) lastError = r.warning;
             return 0;
@@ -313,11 +320,18 @@ public final class PackBuilder {
      * marcado inPack se rotula como incluido en el pack creado.
      */
     public static String describeContents(List<RupeeXImporter.Title> titles, String appId) {
+        return describeContents(null, titles, appId);
+    }
+
+    /** Como describeContents pero con los textos en el idioma de la app (ctx). */
+    public static String describeContents(Context ctx, List<RupeeXImporter.Title> titles, String appId) {
         StringBuilder sb = new StringBuilder();
         if (titles == null || titles.isEmpty()) {
-            return "No se encontro contenido legible de este juego.\n"
-                    + "Si son archivos NSP/XCI sueltos, revisa tus prod.keys en Ajustes "
-                    + "para que RupeeX pueda leerlos.";
+            return txt(ctx, com.rupeex.R.string.contents_empty,
+                    "No se encontro contenido legible de este juego.") + "\n"
+                    + txt(ctx, com.rupeex.R.string.contents_empty_hint,
+                    "Si son archivos NSP/XCI sueltos, revisa tus prod.keys en Ajustes "
+                    + "para que RupeeX pueda leerlos.");
         }
         String app = appId;
         if (app == null || app.isEmpty()) {
@@ -345,28 +359,33 @@ public final class PackBuilder {
         java.util.Collections.sort(dlcKeys);
 
         sb.append("BASE\n");
-        if (bases.isEmpty()) sb.append("\u2022 Ninguna encontrada\n");
-        for (RupeeXImporter.Title t : bases) appendTitleLine(sb, t, "Base");
-        sb.append("\nACTUALIZACIONES (").append(updates.size()).append(")\n");
-        if (updates.isEmpty()) sb.append("\u2022 Ninguna encontrada\n");
+        if (bases.isEmpty()) sb.append(txt(ctx, com.rupeex.R.string.contents_none_f, "\u2022 Ninguna encontrada")).append("\n");
+        for (RupeeXImporter.Title t : bases) appendTitleLine(ctx, sb, t, "Base");
+        sb.append("\n").append(txtFmt(ctx, com.rupeex.R.string.contents_updates_fmt,
+                "ACTUALIZACIONES (%1$d)", updates.size())).append("\n");
+        if (updates.isEmpty()) sb.append(txt(ctx, com.rupeex.R.string.contents_none_f, "\u2022 Ninguna encontrada")).append("\n");
         long maxUpd = updates.isEmpty() ? -1 : updates.get(0).version;
         for (RupeeXImporter.Title t : updates) {
             sb.append("\u2022 ").append(formatVersion(t.version))
-                    .append(" (version ").append(t.version).append(")");
-            if (t.version == maxUpd && t.inPack) sb.append(" [la que usa el pack]");
-            sb.append("\n  ").append(fileLine(t)).append(packSuffix(t)).append("\n");
+                    .append(txtFmt(ctx, com.rupeex.R.string.contents_version_fmt,
+                            " (version %1$d)", t.version));
+            if (t.version == maxUpd && t.inPack) sb.append(txt(ctx,
+                    com.rupeex.R.string.contents_used_by_pack, " [la que usa el pack]"));
+            sb.append("\n  ").append(fileLine(t)).append(packSuffix(ctx, t)).append("\n");
         }
-        sb.append("\nDLC (").append(dlcs.size()).append(")\n");
-        if (dlcs.isEmpty()) sb.append("\u2022 Ninguno encontrado\n");
+        sb.append("\n").append(txtFmt(ctx, com.rupeex.R.string.contents_dlc_fmt,
+                "DLC (%1$d)", dlcs.size())).append("\n");
+        if (dlcs.isEmpty()) sb.append(txt(ctx, com.rupeex.R.string.contents_none_m, "\u2022 Ninguno encontrado")).append("\n");
         for (String key : dlcKeys) {
             RupeeXImporter.Title t = dlcs.get(key);
             int idx = dlcIndexOf(appIdF, key);
             sb.append("\u2022 DLC #").append(idx > 0 ? idx : "?").append("  ").append(key);
             if (t.name != null && !t.name.isEmpty()) sb.append("  ").append(t.name);
-            sb.append("\n  ").append(fileLine(t)).append(packSuffix(t)).append("\n");
+            sb.append("\n  ").append(fileLine(t)).append(packSuffix(ctx, t)).append("\n");
         }
-        sb.append("\nAl crear el pack, RupeeX usa la actualizacion mas nueva "
-                + "y deja cada DLC en el pack.");
+        sb.append("\n").append(txt(ctx, com.rupeex.R.string.contents_footer,
+                "Al crear el pack, RupeeX usa la actualizacion mas nueva "
+                + "y deja cada DLC en el pack."));
         return sb.toString();
     }
 
@@ -376,16 +395,27 @@ public final class PackBuilder {
         return t.titleId;
     }
 
-    private static String packSuffix(RupeeXImporter.Title t) {
-        return t.inPack ? "  [incluido en el pack]" : "  [en tu carpeta]";
+    private static String txt(Context ctx, int resId, String fallback) {
+        return ctx != null ? ctx.getString(resId) : fallback;
     }
 
-    private static void appendTitleLine(StringBuilder sb, RupeeXImporter.Title t, String what) {
+    private static String txtFmt(Context ctx, int resId, String fallback, Object... args) {
+        return ctx != null ? ctx.getString(resId, args)
+                : String.format(java.util.Locale.ROOT, fallback, args);
+    }
+
+    private static String packSuffix(Context ctx, RupeeXImporter.Title t) {
+        return t.inPack
+                ? txt(ctx, com.rupeex.R.string.contents_in_pack, "  [incluido en el pack]")
+                : txt(ctx, com.rupeex.R.string.contents_in_folder, "  [en tu carpeta]");
+    }
+
+    private static void appendTitleLine(Context ctx, StringBuilder sb, RupeeXImporter.Title t, String what) {
         sb.append("\u2022 ");
         if (t.name != null && !t.name.isEmpty()) sb.append(t.name).append("  ");
         sb.append("(").append(t.titleId).append(")");
         if (t.version > 0) sb.append("  ").append(formatVersion(t.version));
-        sb.append("\n  ").append(fileLine(t)).append(packSuffix(t)).append("\n");
+        sb.append("\n  ").append(fileLine(t)).append(packSuffix(ctx, t)).append("\n");
     }
 
     /**
@@ -396,23 +426,32 @@ public final class PackBuilder {
      * quedo extraido y se reintenta luego sin reextraer).
      */
     public static void ensureKit(File packDir, String titleId, Step step) throws Exception {
+        ensureKit(null, packDir, titleId, step);
+    }
+
+    /** Como ensureKit pero con los textos en el idioma de la app (ctx). */
+    public static void ensureKit(Context ctx, File packDir, String titleId, Step step) throws Exception {
         if (PackLocator.profileOf(packDir) != null) {
-            step.onStep("Perfil RupeeX ya presente", 1, 1);
+            step.onStep(txt(ctx, com.rupeex.R.string.profile_already_present,
+                    "Perfil RupeeX ya presente"), 1, 1);
             return;
         }
         if (titleId == null || titleId.isEmpty())
-            throw new Exception("No se pudo identificar el juego para descargar su perfil oficial.");
-        step.onStep("Descargando el perfil oficial de RupeeX...", 0, -1);
-        boolean installed = KitDownloader.downloadAndInstall(packDir, titleId,
+            throw new Exception(txt(ctx, com.rupeex.R.string.profile_unidentified,
+                    "No se pudo identificar el juego para descargar su perfil oficial."));
+        step.onStep(txt(ctx, com.rupeex.R.string.profile_downloading_official,
+                "Descargando el perfil oficial de RupeeX..."), 0, -1);
+        boolean installed = KitDownloader.downloadAndInstall(ctx, packDir, titleId,
                 (label, done, total) -> step.onStep(label, done, total));
         if (!installed) {
-            throw new Exception("Tu juego ya esta extraido, pero RupeeX aun no tiene "
-                    + "publicado el perfil oficial de este titulo.\n"
-                    + "Cuando salga, vuelve a Crear pack: se descarga solo y no hay "
-                    + "que reextraer tu copia.\n"
-                    + titleId);
+            throw new Exception(txtFmt(ctx, com.rupeex.R.string.profile_not_published_fmt,
+                    "Tu juego ya esta extraido, pero RupeeX aun no tiene "
+                            + "publicado el perfil oficial de este titulo.\n"
+                            + "Cuando salga, vuelve a Crear pack: se descarga solo y no hay "
+                            + "que reextraer tu copia.\n%1$s", titleId));
         }
-        step.onStep("Perfil descargado y verificado", 1, 1);
+        step.onStep(txt(ctx, com.rupeex.R.string.profile_downloaded_verified,
+                "Perfil descargado y verificado"), 1, 1);
     }
 
     /** Aviso por sub-etapa del generador en el telefono (rewrite/split/shaders/pack). */

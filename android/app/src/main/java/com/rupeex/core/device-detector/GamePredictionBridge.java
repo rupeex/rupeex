@@ -36,7 +36,7 @@ public class GamePredictionBridge {
     public FpsPredictor.Prediction predictGame(String gameTitle, String titleId,
                                                 int minCpuCores, int minRamMb,
                                                 boolean isDemanding) {
-        return fpsPredictor.predict(gameTitle, titleId, minCpuCores, minRamMb, isDemanding);
+        return fpsPredictor.predict(context, gameTitle, titleId, minCpuCores, minRamMb, isDemanding);
     }
 
     /** Guarda el nivel grÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¡fico elegido por el usuario */

@@ -1,14 +1,45 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Rupix 16-bit de RupeeX: gotas pixel de la rupia verde (rejilla 3dp) con sombra. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="108dp"
-    android:height="108dp"
-    android:viewportWidth="108"
-    android:viewportHeight="108">
-    <!-- RupeeX logo: diamante dorado con "R" en el centro -->
-    <path
-        android:fillColor="#FF6D00"
-        android:pathData="M54,4 L104,54 L54,104 L4,54 L54,4 Z"/>
-    <path
-        android:fillColor="#FFFFFF"
-        android:pathData="M48,50 L54,56 L60,50 L60,62 L54,68 L48,62 L48,50 Z"/>
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#041830" android:pathData="
+M49.5,30.5h9v3h-9Z
+M46.5,33.5h3v3h-3Z
+M58.5,33.5h3v3h-3Z
+M43.5,36.5h3v3h-3Z
+M61.5,36.5h3v3h-3Z
+M40.5,39.5h3v3h-3Z
+M64.5,39.5h3v3h-3Z
+M40.5,42.5h3v3h-3Z
+M67.5,42.5h3v3h-3Z
+M40.5,45.5h3v3h-3Z
+M67.5,45.5h3v3h-3Z
+M40.5,48.5h3v3h-3Z
+M67.5,48.5h3v3h-3Z
+M40.5,51.5h3v3h-3Z
+M67.5,51.5h3v3h-3Z
+M40.5,54.5h3v3h-3Z
+M67.5,54.5h3v3h-3Z
+M40.5,57.5h3v3h-3Z
+M67.5,57.5h3v3h-3Z
+M40.5,60.5h3v3h-3Z
+M67.5,60.5h3v3h-3Z
+M40.5,63.5h3v3h-3Z
+M67.5,63.5h3v3h-3Z
+M40.5,66.5h3v3h-3Z
+M67.5,66.5h3v3h-3Z
+M40.5,69.5h3v3h-3Z
+M67.5,69.5h3v3h-3Z
+M43.5,72.5h3v3h-3Z
+M64.5,72.5h3v3h-3Z
+M46.5,75.5h3v3h-3Z
+M61.5,75.5h3v3h-3Z
+M49.5,78.5h9v3h-9Z
+"/>
+    <path android:fillColor="#0A3D1F" android:pathData="M49.5,30h9v3h-9ZM46.5,33h3v3h-3ZM58.5,33h3v3h-3ZM43.5,36h3v3h-3ZM61.5,36h3v3h-3ZM40.5,39h3v3h-3ZM64.5,39h3v3h-3ZM40.5,42h3v3h-3ZM67.5,42h3v3h-3ZM40.5,45h3v3h-3ZM67.5,45h3v3h-3ZM40.5,48h3v3h-3ZM67.5,48h3v3h-3ZM40.5,51h3v3h-3ZM67.5,51h3v3h-3ZM40.5,54h3v3h-3ZM67.5,54h3v3h-3ZM40.5,57h3v3h-3ZM67.5,57h3v3h-3ZM40.5,60h3v3h-3ZM67.5,60h3v3h-3ZM40.5,63h3v3h-3ZM67.5,63h3v3h-3ZM40.5,66h3v3h-3ZM67.5,66h3v3h-3ZM40.5,69h3v3h-3ZM67.5,69h3v3h-3ZM43.5,72h3v3h-3ZM64.5,72h3v3h-3ZM46.5,75h3v3h-3ZM61.5,75h3v3h-3ZM49.5,78h9v3h-9Z"/>
+    <path android:fillColor="#00C856" android:pathData="M49.5,33h9v3h-9ZM46.5,36h3v3h-3ZM52.5,36h9v3h-9ZM43.5,39h3v3h-3ZM52.5,39h12v3h-12ZM43.5,42h3v3h-3ZM52.5,42h12v3h-12ZM43.5,45h3v3h-3ZM52.5,45h12v3h-12ZM43.5,48h3v3h-3ZM49.5,48h15v3h-15ZM43.5,51h21v3h-21ZM43.5,54h21v3h-21ZM43.5,57h21v3h-21ZM43.5,60h21v3h-21ZM43.5,63h21v3h-21ZM43.5,66h21v3h-21ZM43.5,69h21v3h-21ZM46.5,72h18v3h-18ZM49.5,75h12v3h-12Z"/>
+    <path android:fillColor="#6EFFAA" android:pathData="M49.5,36h3v3h-3ZM46.5,39h6v3h-6ZM46.5,42h3v3h-3ZM46.5,45h3v3h-3ZM46.5,48h3v3h-3Z"/>
+    <path android:fillColor="#FFFFFF" android:pathData="M49.5,42h3v3h-3ZM49.5,45h3v3h-3Z"/>
+    <path android:fillColor="#00963E" android:pathData="M64.5,42h3v3h-3ZM64.5,45h3v3h-3ZM64.5,48h3v3h-3ZM64.5,51h3v3h-3ZM64.5,54h3v3h-3ZM64.5,57h3v3h-3ZM64.5,60h3v3h-3ZM64.5,63h3v3h-3ZM64.5,66h3v3h-3ZM64.5,69h3v3h-3Z"/>
 </vector>

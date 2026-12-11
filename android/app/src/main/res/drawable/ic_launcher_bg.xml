@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Cielo nocturno del icono: degradado azul marques.
+     Nota: degradado diagonal como el cielo de los juegos 16-bit. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <gradient android:angle="315" android:startColor="#1266B3" android:centerColor="#0E4E96" android:endColor="#0B2A5B" android:type="linear" />
+</shape>

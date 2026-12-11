@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Fondo estilo Wii Menu: degradado gris-azulado suave, tipo "niebla" del menu principal -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <gradient
+        android:angle="270"
+        android:startColor="#E8EFF5"
+        android:centerColor="#DCE6EE"
+        android:endColor="#CFDBE6"
+        android:type="linear" />
+</shape>

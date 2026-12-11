@@ -17,7 +17,7 @@ La interfaz sigue el espíritu de los menús de consola clásica: canales blanco
 - **Driver GPU a elegir**: *Sistema* (el del fabricante) o un *driver importado* en ZIP (Turnip para Adreno, PanVK para Mali) que tú instalas desde Ajustes; RupeeX nunca trae binarios de drivers en el repo.
 - **Kits firmados propios**: los datos de perfil por juego (`profile.bin`, tablas de shaders) se publican firmados en el repositorio [`rupeex/rupeex-kits`](https://github.com/rupeex/rupeex-kits). La app verifica la firma ECDSA y el SHA-256 antes de usar cada kit. Los kits **no** contienen packs, librerías de shaders compiladas ni nada derivado de tus archivos de juego: solo datos de perfil y de reproducción.
 - **Controles en pantalla** configurables (tamaño, transparencia, vibración) y gamepad Bluetooth/USB.
-- **Donaciones** (opcionales): PayPal a `oswaldotorrees@gmail.com` o Binance Pay al ID `205791545` (ShadowNs). RupeeX es 100 % gratuito para todo el mundo.
+- **Donaciones** (opcionales): Binance Pay al ID `205791545` (ShadowNs, con QR en la app) o PayPal enviando dinero al correo `oswaldotorrees@gmail.com` (sin paypal.me, no disponible en Venezuela). RupeeX es 100 % gratuito para todo el mundo.
 
 ## Requisitos honestos
 

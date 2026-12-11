@@ -1,7 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Canal blanco vacio: panel redondeado con borde gris suave. -->
+<!-- Canal Wii: tarjeta blanca redondeada con degradado de brillo superior
+     (blanco puro arriba, azul-gris muy claro abajo) y borde celeste suave. -->
 <shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
-    <solid android:color="#FFFFFF" />
-    <corners android:radius="16dp" />
-    <stroke android:width="1.5dp" android:color="#B7BEC7" />
+    <gradient
+        android:angle="270"
+        android:startColor="#FFFFFF"
+        android:centerColor="#F0F6FA"
+        android:endColor="#E0EAF3"
+        android:type="linear" />
+    <corners android:radius="18dp" />
+    <stroke android:width="1.5dp" android:color="#A9CFE8" />
 </shape>

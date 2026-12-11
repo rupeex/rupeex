@@ -234,7 +234,13 @@ public final class CoverArt {
     /** "The Legend of Zelda: Tears..." -> "the-legend-of-zelda-tears..." (slug de la tienda). */
     public static String slugify(String name) {
         if (name == null) return "";
-        String s = name.toLowerCase(Locale.ROOT)
+        // Fuera grupos de version/region del nombre de archivo ("Hollow Knight
+        // [v1.5.12620]"): sin esto el slug no existe en la tienda y la portada
+        // (y el genero) nunca se encuentran en la pestaña XCI/NSP.
+        String clean = name.replaceAll("\\[[^\\]]*\\]", " ")
+                .replaceAll("(?i)\\(v[0-9][^)]*\\)", " ")
+                .replaceAll("(?i)\\s+-\\s*v[0-9]+(\\.[0-9]+)*\\s*$", " ");
+        String s = clean.toLowerCase(Locale.ROOT)
                 .replace("\u2122", "").replace("\u00ae", "").replace("\u00a9", "");
         s = s.replace("&", " and ");
         s = s.replaceAll("[^a-z0-9]+", "-");

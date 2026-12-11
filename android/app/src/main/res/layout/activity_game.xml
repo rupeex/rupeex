@@ -27,7 +27,7 @@
         android:background="#AA000000"
         android:textColor="@android:color/white"
         android:textSize="14sp"
-        android:text="Iniciando RupeeX..."
+        android:text="@string/ui_iniciando_rupeex"
         android:visibility="gone" />
 
     <!-- Botón salir -->
@@ -39,6 +39,6 @@
         android:layout_margin="12dp"
         android:src="@drawable/ic_back"
         android:background="#55000000"
-        android:contentDescription="Salir del juego" />
+        android:contentDescription="@string/ui_salir_del_juego" />
 
 </FrameLayout>

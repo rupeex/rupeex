@@ -60,6 +60,15 @@ public final class OnDevicePacker {
         return lastError;
     }
 
+    private static String txt(Context ctx, int resId, String fallback) {
+        return ctx != null ? ctx.getString(resId) : fallback;
+    }
+
+    private static String txtFmt(Context ctx, int resId, String fallback, Object... args) {
+        return ctx != null ? ctx.getString(resId, args)
+                : String.format(java.util.Locale.ROOT, fallback, args);
+    }
+
     /** ¿Ya esta el pack completo (pack.tsv + modulos reescritos + libreria de shaders de esta cadena)? */
     public static boolean isComplete(File packDir) {
         if (packDir == null || !new File(packDir, "pack.tsv").isFile()) return false;
@@ -87,8 +96,9 @@ public final class OnDevicePacker {
         lastError = null;
         PackNative.context(ctx);
         if (!PackNative.included(ctx)) {
-            lastError = "Esta version de RupeeX no trae el generador en el telefono. "
-                    + "Actualiza RupeeX a una version que lo incluya.";
+            lastError = txt(ctx, com.rupeex.R.string.generator_missing,
+                    "Esta version de RupeeX no trae el generador en el telefono. "
+                            + "Actualiza RupeeX a una version que lo incluya.");
             return -1;
         }
         try {
@@ -103,19 +113,21 @@ public final class OnDevicePacker {
     private static int generateInner(Context ctx, File packDir, String titleId, String selectorHint,
                                      Listener listener) throws Exception {
         if (isComplete(packDir)) {
-            listener.onStage("pack", "Tu pack ya esta listo para jugar.", 1, 1);
+            listener.onStage("pack", txt(ctx, com.rupeex.R.string.generator_ready_already,
+                    "Tu pack ya esta listo para jugar."), 1, 1);
             return 0;
         }
         File repo = PackNative.repo();
-        overlayProfile(repo, packDir, titleId);
+        overlayProfile(ctx, repo, packDir, titleId);
 
         long version = resolveVersion(packDir, selectorHint);
         String selector = version > 0 ? "updates/" + version : "base";
         File upRomfs = new File(new File(packDir, selector), "romfs");
         File upMain = new File(new File(new File(packDir, selector), "exefs"), "main");
         if (!upMain.isFile()) {
-            throw new Exception("No se encontro el ejecutable del juego en " + upMain.getPath()
-                    + ". Vuelve a crear el pack desde tu NSP/XCI.");
+            throw new Exception(txtFmt(ctx, com.rupeex.R.string.generator_executable_missing_fmt,
+                    "No se encontro el ejecutable del juego en %1$s. "
+                            + "Vuelve a crear el pack desde tu NSP/XCI.", upMain.getPath()));
         }
 
         // El trabajo (paquete de shaders incluido) va junto al pack si el pack vive en el
@@ -150,12 +162,13 @@ public final class OnDevicePacker {
             Map<String, String> env = new LinkedHashMap<>(baseEnv);
             env.put("DM_REWRITE_J", "1");
             env.put("J", "1");
-            int rc = runStep("rewrite", "Reescribiendo los modulos de tu juego en este telefono...",
+            int rc = runStep("rewrite", txt(ctx, com.rupeex.R.string.generator_rewriting,
+                    "Reescribiendo los modulos de tu juego en este telefono..."),
                     "scripts/pack_android.py",
                     new String[]{packDir.getPath(), "--version", String.valueOf(version),
                             "--out", packDir.getPath(), "--code-only", "-j", "1", "--in-process"},
                     env, new File(logsDir, "rewrite.log"), listener, work);
-            if (rc != 0) return failWithLog("rewrite", new File(logsDir, "rewrite.log"));
+            if (rc != 0) return failWithLog(ctx, "rewrite", new File(logsDir, "rewrite.log"));
         }
 
         // 2) Paquete de shaders (split), dirigido por el perfil y reanudable por archivo.
@@ -175,16 +188,18 @@ public final class OnDevicePacker {
                     new File(splitDir, "shader_facts.tsv").getPath(),
                     new File(splitDir, "shader_pairs.tsv").getPath(),
                     new File(splitDir, "pso_pairs.tsv").getPath()};
-            int rc = runStep("split", "Buscando los shaders de tu juego...", "dm/gfx/tools/shader_split.py",
+            int rc = runStep("split", txt(ctx, com.rupeex.R.string.generator_finding_shaders,
+                    "Buscando los shaders de tu juego..."), "dm/gfx/tools/shader_split.py",
                     argv, env, new File(logsDir, "split.log"), listener, work);
             if (rc != 0 && isOom(new File(logsDir, "split.log")) && lowerPlanOnce(work)) {
                 plan = BuildPlan.plan(readMeminfoMb("MemTotal"), readMeminfoMb("MemAvailable"),
                         readMemLevel(work), fastCores());
-                rc = runStep("split", "Buscando los shaders de tu juego...",
+                rc = runStep("split", txt(ctx, com.rupeex.R.string.generator_finding_shaders,
+                        "Buscando los shaders de tu juego..."),
                         "dm/gfx/tools/shader_split.py", argv, env,
                         new File(logsDir, "split.log"), listener, work);
             }
-            if (rc != 0) return failWithLog("split", new File(logsDir, "split.log"));
+            if (rc != 0) return failWithLog(ctx, "split", new File(logsDir, "split.log"));
             writeFile(splitDone, "ok\n");
         }
 
@@ -199,8 +214,8 @@ public final class OnDevicePacker {
             env.put("DMSH_VK_ZSTD_LEVEL", "3");   // mucho mas rapido en el telefono; misma SPIR-V
             env.put("DMSH_VK_WORKER", "");        // sin procesos: sub-interpreters de este Python
             String[] argv = {"--target", "vulkan", new File(splitDir, "pkg").getPath(), libDir.getPath()};
-            int rc = inflateShaders(argv, env, plan, logsDir, listener, work);
-            if (rc != 0) return failWithLog("shaders", new File(logsDir, "shaders.log"));
+            int rc = inflateShaders(ctx, argv, env, plan, logsDir, listener, work);
+            if (rc != 0) return failWithLog(ctx, "shaders", new File(logsDir, "shaders.log"));
         }
 
         // El paquete del split ya no hace falta (la libreria quedo escrita): libera espacio enseguida.
@@ -211,13 +226,14 @@ public final class OnDevicePacker {
             Map<String, String> env = new LinkedHashMap<>(baseEnv);
             env.put("DM_REWRITE_J", "1");
             env.put("J", "1");
-            int rc = runStep("pack", "Armando el pack final en tu telefono...", "scripts/pack_android.py",
+            int rc = runStep("pack", txt(ctx, com.rupeex.R.string.generator_building_pack,
+                    "Armando el pack final en tu telefono..."), "scripts/pack_android.py",
                     new String[]{packDir.getPath(), "--version", String.valueOf(version),
                             "--out", packDir.getPath(), "--shader-cache", libDir.getPath(),
                             "--keep-code", "-j", "1", "--in-process",
                             "--made-by", "RupeeX " + BuildConfig.VERSION_NAME},
                     env, new File(logsDir, "pack.log"), listener, work);
-            if (rc != 0) return failWithLog("pack", new File(logsDir, "pack.log"));
+            if (rc != 0) return failWithLog(ctx, "pack", new File(logsDir, "pack.log"));
         }
 
         // Limpieza: lo pesado del trabajo ya esta dentro del pack; quedan scan (reanudacion) y logs.
@@ -225,23 +241,26 @@ public final class OnDevicePacker {
         PackNative.deleteTree(resultsDir);
         PackNative.deleteTree(new File(splitDir, "pkg"));
         if (!isComplete(packDir)) {
-            throw new Exception("El pack no quedo completo (falta pack.tsv o la libreria de shaders). "
-                    + "Vuelve a pulsar Crear pack: continua donde quedo.");
+            throw new Exception(txt(ctx, com.rupeex.R.string.generator_incomplete,
+                    "El pack no quedo completo (falta pack.tsv o la libreria de shaders). "
+                            + "Vuelve a pulsar Crear pack: continua donde quedo."));
         }
-        listener.onStage("pack", "Pack listo para jugar.", 1, 1);
+        listener.onStage("pack", txt(ctx, com.rupeex.R.string.generator_pack_ready,
+                "Pack listo para jugar."), 1, 1);
         return 0;
     }
 
     /** Paso de shaders con un reintento a la mitad de workers si el fallo huele a memoria. */
-    private static int inflateShaders(String[] argv, Map<String, String> env, BuildPlan plan,
+    private static int inflateShaders(Context ctx, String[] argv, Map<String, String> env, BuildPlan plan,
                                       File logsDir, Listener listener, File work) {
         File log = new File(logsDir, "shaders.log");
         Map<String, String> e = new LinkedHashMap<>(env);
         e.put("DMSH_VK_PROCS", String.valueOf(plan.workers));
         e.put("DMSH_VK_XLATE_J", String.valueOf(plan.xlate));
         e.put("J", String.valueOf(plan.workers));
-        int rc = runStep("shaders", "Traduciendo los shaders de tu juego para tu GPU "
-                        + "(primera vez; en este telefono, sin internet)...",
+        int rc = runStep("shaders", txt(ctx, com.rupeex.R.string.generator_translating_shaders_first,
+                        "Traduciendo los shaders de tu juego para tu GPU "
+                        + "(primera vez; en este telefono, sin internet)..."),
                 "dm/gfx/tools/vk_android_build.py", argv, e, log, listener, work);
         if (rc != 0 && isOom(log) && lowerPlanOnce(work)) {
             BuildPlan p2 = BuildPlan.plan(readMeminfoMb("MemTotal"), readMeminfoMb("MemAvailable"),
@@ -249,18 +268,20 @@ public final class OnDevicePacker {
             e.put("DMSH_VK_PROCS", String.valueOf(Math.max(1, p2.workers / 2)));
             e.put("DMSH_VK_XLATE_J", String.valueOf(Math.max(1, p2.xlate / 2)));
             e.put("J", String.valueOf(Math.max(1, p2.workers / 2)));
-            rc = runStep("shaders", "Traduciendo los shaders de tu juego para tu GPU...",
+            rc = runStep("shaders", txt(ctx, com.rupeex.R.string.generator_translating_shaders,
+                    "Traduciendo los shaders de tu juego para tu GPU..."),
                     "dm/gfx/tools/vk_android_build.py", argv, e, log, listener, work);
         }
         return rc;
     }
 
     /** Copia las tablas del perfil del kit firmado (packDir/kit/dm/games/&lt;id&gt;) al repo de herramientas. */
-    private static void overlayProfile(File repo, File packDir, String titleId) throws Exception {
+    private static void overlayProfile(Context ctx, File repo, File packDir, String titleId) throws Exception {
         File src = new File(new File(new File(new File(packDir, "kit"), "dm"), "games"), titleId);
         if (!new File(src, "game.tsv").isFile()) {
-            throw new Exception("Tu kit de RupeeX no trae las tablas del perfil de este juego. "
-                    + "Vuelve a pulsar Crear pack para descargar el kit completo.");
+            throw new Exception(txt(ctx, com.rupeex.R.string.generator_kit_no_profile,
+                    "Tu kit de RupeeX no trae las tablas del perfil de este juego. "
+                    + "Vuelve a pulsar Crear pack para descargar el kit completo."));
         }
         File dst = new File(new File(new File(repo, "dm"), "games"), titleId);
         dst.mkdirs();
@@ -273,8 +294,9 @@ public final class OnDevicePacker {
             }
         }
         if (!new File(dst, "shader_map.tsv").isFile()) {
-            throw new Exception("Faltan las tablas de shaders del perfil en tu kit. "
-                    + "Vuelve a pulsar Crear pack.");
+            throw new Exception(txt(ctx, com.rupeex.R.string.generator_kit_no_shaders,
+                    "Faltan las tablas de shaders del perfil en tu kit. "
+                    + "Vuelve a pulsar Crear pack."));
         }
     }
 
@@ -379,16 +401,17 @@ public final class OnDevicePacker {
         return null;
     }
 
-    private static int failWithLog(String stage, File logFile) {
+    private static int failWithLog(Context ctx, String stage, File logFile) {
         if (cancelled) {
-            lastError = "Creacion cancelada.";
+            lastError = txt(ctx, com.rupeex.R.string.pack_cancelled, "Creacion cancelada.");
             return -1;
         }
         String reds = lastRedLines(logFile, 3);
-        lastError = "No se pudo terminar de preparar tu juego en este telefono (paso: " + stage + ").\n"
-                + (reds.isEmpty() ? "" : reds + "\n")
-                + "Detalle completo en el log del generador; vuelve a pulsar Crear pack: "
-                + "continua donde quedo, sin reextraer tu copia.";
+        lastError = txtFmt(ctx, com.rupeex.R.string.generator_failed_stage_fmt,
+                "No se pudo terminar de preparar tu juego en este telefono (paso: %1$s).\n"
+                        + "%2$sDetalle completo en el log del generador; vuelve a pulsar Crear pack: "
+                        + "continua donde quedo, sin reextraer tu copia.",
+                stage, reds.isEmpty() ? "" : reds + "\n");
         return -1;
     }
 

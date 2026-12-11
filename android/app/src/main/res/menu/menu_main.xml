@@ -5,10 +5,10 @@
         android:id="@+id/action_settings"
         android:title="@string/action_settings"
         android:icon="@drawable/ic_settings"
-        app:showAsAction="ifRoom" />
+        app:showAsAction="always" />
     <item
         android:id="@+id/action_donate"
         android:title="@string/action_donate"
         android:icon="@drawable/ic_heart"
-        app:showAsAction="ifRoom" />
+        app:showAsAction="always" />
 </menu>

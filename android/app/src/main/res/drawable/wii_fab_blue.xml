@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Burbuja flotante estilo Wii: ovalo azul brillante con borde blanco,
+     como el boton circular de Wii abajo a la izquierda del menu. -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:state_pressed="true">
+        <shape android:shape="oval">
+            <gradient android:angle="315" android:startColor="#25A9E8" android:centerColor="#0096D6" android:endColor="#006A9C" android:type="linear" />
+            <stroke android:width="2dp" android:color="#FFFFFF" />
+        </shape>
+    </item>
+    <item>
+        <shape android:shape="oval">
+            <gradient android:angle="315" android:startColor="#46BEF5" android:centerColor="#0096D6" android:endColor="#0073A8" android:type="linear" />
+            <stroke android:width="2dp" android:color="#FFFFFF" />
+        </shape>
+    </item>
+</selector>

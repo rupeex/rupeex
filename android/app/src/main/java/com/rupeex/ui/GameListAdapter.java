@@ -68,25 +68,28 @@ public class GameListAdapter extends RecyclerView.Adapter<GameListAdapter.GameVi
         holder.tvGameName.setText(p.gameTitle);
         holder.tvTitleId.setText(p.titleId);
 
-        // Indicador visual de rendimiento (texto simple, sin emojis corruptos)
-        String indicator = com.rupeex.core.fps.predictor.FpsPredictor.getIndicator(p.level);
-        int color = com.rupeex.core.fps.predictor.FpsPredictor.getColor(p.level);
+        // Indicador visual de rendimiento (píldora con color según nivel)
+        String indicator = com.rupeex.core.fps.predictor.FpsPredictor.getIndicator(context, p.level);
 
         holder.tvPerformance.setText(indicator);
-        holder.tvPerformance.setTextColor(color);
+        holder.tvPerformance.setTextColor(context.getColor(R.color.rupeex_white));
 
-        holder.tvRecommendedTier.setText("Graficos: " + p.recommendedTier.displayName);
-        holder.tvFpsRange.setText("FPS: " + p.estimatedMinFps + " - " + p.estimatedMaxFps);
-
-        // Cambiar color del borde/fondo según el nivel
-        int bgRes;
+        // Fondo de la píldora según nivel
+        int pillRes;
         switch (p.level) {
-            case WILL_RUN_WELL:   bgRes = R.drawable.bg_game_good;   break;
-            case WILL_RUN_FAIR:   bgRes = R.drawable.bg_game_fair;   break;
-            case MAY_STRUGGLE:    bgRes = R.drawable.bg_game_struggle; break;
-            default:              bgRes = R.drawable.bg_game_unknown; break;
+            case WILL_RUN_WELL:   pillRes = R.drawable.bg_perf_good;   break;
+            case WILL_RUN_FAIR:   pillRes = R.drawable.bg_perf_fair;   break;
+            case MAY_STRUGGLE:    pillRes = R.drawable.bg_perf_struggle; break;
+            default:              pillRes = R.drawable.bg_perf_unknown; break;
         }
-        holder.itemView.setBackgroundResource(bgRes);
+        holder.tvPerformance.setBackgroundResource(pillRes);
+
+        holder.tvRecommendedTier.setText(context.getString(R.string.item_graphics_fmt,
+                p.recommendedTier != null ? p.recommendedTier.displayName(context) : ""));
+        holder.tvFpsRange.setText(context.getString(R.string.item_fps_fmt,
+                p.estimatedMinFps, p.estimatedMaxFps));
+
+        // El fondo de la tarjeta siempre es wii_channel (canal Wii uniforme)
 
         // Portada descargada de la tienda publica (o cacheada en el telefono)
         CoverArt.loadInto(holder.ivGameIcon, p.titleId, p.gameTitle);

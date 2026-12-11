@@ -1,0 +1,92 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Wizard de primera ejecución estilo Nintendo Wii -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:background="@drawable/wii_menu_bg"
+    android:padding="24dp">
+
+    <!-- Título del wizard -->
+    <TextView
+        android:id="@+id/tv_wizard_title"
+        style="@style/WiiTitle"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="@string/wizard_title"
+        android:textColor="@color/wii_blue_dark"
+        android:textSize="28sp"
+        android:gravity="center"
+        android:layout_marginBottom="8dp"/>
+
+    <TextView
+        android:id="@+id/tv_wizard_subtitle"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="@string/wizard_subtitle"
+        android:textColor="@color/rupeex_text_secondary"
+        android:textSize="14sp"
+        android:gravity="center"
+        android:layout_marginBottom="24dp"/>
+
+    <!-- Paso actual -->
+    <LinearLayout
+        android:id="@+id/ll_step_container"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:orientation="vertical"
+        android:gravity="center_horizontal">
+
+        <TextView
+            android:id="@+id/tv_step_title"
+            style="@style/WiiHeading"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:textColor="@color/wii_blue_dark"
+            android:textSize="20sp"
+            android:gravity="center"
+            android:layout_marginBottom="8dp"/>
+
+        <TextView
+            android:id="@+id/tv_step_desc"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:textColor="@color/rupeex_text_secondary"
+            android:textSize="14sp"
+            android:gravity="center"
+            android:layout_marginBottom="24dp"/>
+
+    </LinearLayout>
+
+    <!-- Botones Siguiente / Saltar -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:gravity="center"
+        android:layout_marginTop="16dp">
+
+        <Button
+            android:id="@+id/btn_step_skip"
+            style="@style/Widget.MaterialComponents.Button.TextButton"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="@string/wizard_skip"
+            android:textColor="@color/wii_blue"
+            android:layout_marginEnd="16dp"/>
+
+        <Button
+            android:id="@+id/btn_step_next"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="@string/wizard_next"
+            android:textColor="@android:color/white"
+            android:textSize="16sp"
+            android:background="@drawable/wii_btn_blue"
+            android:paddingHorizontal="32dp"
+            android:paddingVertical="12dp"/>
+
+    </LinearLayout>
+
+</LinearLayout>

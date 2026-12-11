@@ -1,5 +1,7 @@
 package com.rupeex.core.pack;
 
+import android.content.Context;
+
 import java.io.BufferedInputStream;
 import java.io.BufferedOutputStream;
 import java.io.File;
@@ -138,7 +140,13 @@ public final class KitDownloader {
      * kit publicado (sin error)
      */
     public static boolean downloadAndInstall(File packDir, String titleId, Step step) throws KitException {
-        if (step != null) step.on("Buscando el perfil en RupeeX...", 0, -1);
+        return downloadAndInstall(null, packDir, titleId, step);
+    }
+
+    /** Como downloadAndInstall pero con los textos de progreso en el idioma de la app (ctx). */
+    public static boolean downloadAndInstall(Context ctx, File packDir, String titleId, Step step) throws KitException {
+        if (step != null) step.on(txt(ctx, com.rupeex.R.string.profile_searching,
+                "Buscando el perfil en RupeeX..."), 0, -1);
         byte[] manifest = fetch(MANIFEST_URL, MAX_MANIFEST);
         byte[] sig = fetch(SIG_URL, MAX_SIG);
         verifyManifest(manifest, sig);
@@ -150,7 +158,7 @@ public final class KitDownloader {
             throw new KitException("el nombre del kit en el indice no es valido");
 
         File tmp = new File(packDir, ".kit-descargando.zip");
-        downloadVerified(RELEASE_BASE + row.file, tmp, row, step);
+        downloadVerified(ctx, RELEASE_BASE + row.file, tmp, row, step);
         try {
             installKit(tmp, packDir);
         } finally {
@@ -158,11 +166,12 @@ public final class KitDownloader {
         }
         if (!new File(new File(packDir, "kit"), "profile.bin").isFile())
             throw new KitException("el kit descargado no trae profile.bin (descarga rechazada)");
-        if (step != null) step.on("Perfil descargado y verificado", 1, 1);
+        if (step != null) step.on(txt(ctx, com.rupeex.R.string.profile_downloaded_verified,
+                "Perfil descargado y verificado"), 1, 1);
         return true;
     }
 
-    private static void downloadVerified(String url, File dest, Row row, Step step) throws KitException {
+    private static void downloadVerified(Context ctx, String url, File dest, Row row, Step step) throws KitException {
         HttpURLConnection conn = null;
         try {
             conn = (HttpURLConnection) java.net.URI.create(url).toURL().openConnection();
@@ -184,7 +193,8 @@ public final class KitDownloader {
                     done += n;
                     if (done > row.size + (1L << 20))
                         throw new KitException("el perfil descargado es mas grande de lo anunciado");
-                    if (step != null) step.on("Descargando el perfil oficial de RupeeX...", done, row.size);
+                    if (step != null) step.on(txt(ctx, com.rupeex.R.string.profile_downloading_official,
+                            "Descargando el perfil oficial de RupeeX..."), done, row.size);
                 }
             }
             if (done != row.size)
@@ -201,6 +211,10 @@ public final class KitDownloader {
         } finally {
             if (conn != null) conn.disconnect();
         }
+    }
+
+    private static String txt(Context ctx, int resId, String fallback) {
+        return ctx != null ? ctx.getString(resId) : fallback;
     }
 
     private static String toHex(byte[] bytes) {

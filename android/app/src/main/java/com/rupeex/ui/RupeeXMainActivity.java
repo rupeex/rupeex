@@ -5,9 +5,11 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.net.Uri;
 import android.os.Bundle;
+import android.view.LayoutInflater;
 import android.view.Menu;
 import android.view.MenuItem;
 import android.view.View;
+import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -18,10 +20,13 @@ import androidx.recyclerview.widget.GridLayoutManager;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
+import com.rupeex.core.cover.CoverArt;
 import com.rupeex.core.device.detector.DeviceDetector;
 import com.rupeex.core.device.detector.DeviceDetector.DeviceInfo;
 import com.rupeex.core.fps.predictor.FpsPredictor;
 import com.rupeex.core.fps.predictor.FpsPredictor.Prediction;
+import com.rupeex.core.meta.GameMeta;
+import com.rupeex.core.ui.AppLang;
 import com.google.android.material.button.MaterialButton;
 import com.rupeex.core.graphics.tiers.GraphicsTier;
 import com.rupeex.core.importer.RupeeXImporter;
@@ -45,9 +50,9 @@ import java.util.List;
  * - Detección automática de dispositivo
  * - Gráficos BAJO por defecto para máxima fluidez
  * - Tema azul y verde estilo Nintendo Switch
- * - Totalmente gratuito con donaciones opcionales vía PayPal
+ * - Totalmente gratuito con donaciones opcionales vía Binance Pay o PayPal al correo
  */
-public class RupeeXMainActivity extends AppCompatActivity implements GameListAdapter.OnGameClickListener {
+public class RupeeXMainActivity extends BaseActivity implements GameListAdapter.OnGameClickListener {
 
     private static final String PREFS_NAME = "rupeex_settings";
     private static final String PREF_GAMES_FOLDER = "games_folder_uri";
@@ -56,7 +61,6 @@ public class RupeeXMainActivity extends AppCompatActivity implements GameListAda
     private GameListAdapter gamesAdapter;
     private DeviceInfo deviceInfo;
     private FpsPredictor fpsPredictor;
-    private TextView tvDeviceInfo;
     private TextView tvLibraryTitle;
     private TextView tvLibraryHint;
 
@@ -68,11 +72,18 @@ public class RupeeXMainActivity extends AppCompatActivity implements GameListAda
     private boolean firstResume = true;
 
     // Barra inferior estilo consola + vista de la biblioteca (lista/cuadrícula).
-    private android.widget.Button btnBarFilter;
-    private android.widget.Button btnBarView;
+    // Solo iconos pequenos al final, sin texto (el texto va en contentDescription).
+    private android.widget.ImageButton btnBarFilter;
+    private android.widget.ImageButton btnBarView;
     private boolean gridView = false;
     // Accion que pide la ficha del juego al volver (contents:<id> / create:<id>).
     private String pendingAction = null;
+    // Categoria (genero) elegida en el filtro inferior; "" = todas.
+    private String selectedCategory = "";
+    private volatile boolean genresLoading = false;
+    // Idioma con el que se creo esta actividad: si cambia en Ajustes, recrear.
+    private String langAtCreate = "system";
+    private View btnChooseFolder;
 
     private final ActivityResultLauncher<Intent> folderPickerLauncher =
             registerForActivityResult(new ActivityResultContracts.StartActivityForResult(), result -> {
@@ -86,6 +97,7 @@ public class RupeeXMainActivity extends AppCompatActivity implements GameListAda
                         // Guardar URI
                         SharedPreferences prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
                         prefs.edit().putString(PREF_GAMES_FOLDER, uri.toString()).apply();
+                        updateChooseFolderVisibility();
 
                         // Escanear y mostrar juegos
                         loadGamesFromFolder(uri);
@@ -95,24 +107,16 @@ public class RupeeXMainActivity extends AppCompatActivity implements GameListAda
 
     // Sin juegos de ejemplo: la biblioteca muestra solo juegos reales escaneados
     // de la carpeta que elige el usuario (dumps, .nup, .nsp/.xci), como el launcher original.
-
-    /** "Crear pack desde un archivo": el usuario elige su NSP/XCI (o dump suelto)
-     *  y la app lo compila a pack en el telefono (PackBuildActivity). */
-    private final ActivityResultLauncher<Intent> createFilePickerLauncher =
-            registerForActivityResult(new ActivityResultContracts.StartActivityForResult(), result -> {
-                if (result.getResultCode() == Activity.RESULT_OK && result.getData() != null
-                        && result.getData().getData() != null) {
-                    openCreateForUri(result.getData().getData());
-                }
-            });
+    // (Crear pack se hace desde cada juego de la biblioteca o su ficha; el boton
+    // suelto "crear desde un archivo" se elimino.)
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         setTheme(R.style.Theme_RupeeX);
         super.onCreate(savedInstanceState);
+        langAtCreate = AppLang.selected(this);
         setContentView(R.layout.activity_main);
 
-        tvDeviceInfo = findViewById(R.id.tv_device_info);
         tvLibraryTitle = findViewById(R.id.tv_library_title);
         tvLibraryHint = findViewById(R.id.tv_library_hint);
         setupTabs();
@@ -126,39 +130,14 @@ public class RupeeXMainActivity extends AppCompatActivity implements GameListAda
             toolbar.setOnMenuItemClickListener(item -> onOptionsItemSelected(item));
         }
 
-        // Reloj del menu (arriba a la derecha, como la pantalla de canales clasica).
-        final android.widget.TextView tvClock = findViewById(R.id.tv_clock);
-        if (tvClock != null) {
-            final android.os.Handler clockHandler = new android.os.Handler(android.os.Looper.getMainLooper());
-            final Runnable clockTick = new Runnable() {
-                @Override
-                public void run() {
-                    try {
-                        tvClock.setText(new java.text.SimpleDateFormat("HH:mm",
-                                java.util.Locale.getDefault()).format(new java.util.Date()));
-                    } catch (Exception ignored) {}
-                    clockHandler.postDelayed(this, 20000);
-                }
-            };
-            clockTick.run();
-        }
-
         try {
             DeviceDetector detector = new DeviceDetector(this);
             deviceInfo = detector.detect();
             fpsPredictor = new FpsPredictor(deviceInfo);
 
-            String deviceMsg = "Dispositivo: " + deviceInfo.manufacturer + " " + deviceInfo.model + "\n" +
-                    "Procesador: " + deviceInfo.cpuArchitecture + " (" + deviceInfo.cpuCores + " cores)\n" +
-                    "GPU: " + deviceInfo.gpu + "\n" +
-                    "RAM: " + deviceInfo.ramTotalMb + " MB\n" +
-                    "Vulkan: " + deviceInfo.vulkanVersion + "\n" +
-                    "Nivel: " + deviceInfo.tier + " | Graficos por defecto: " + GraphicsTier.defaultTier().displayName;
-            tvDeviceInfo.setText(deviceMsg);
-
-            Toast.makeText(this, "RupeeX: " + deviceInfo.model + " detectado (" + deviceInfo.tier + ")", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, getString(R.string.device_detected_toast,
+                    deviceInfo.model, deviceInfo.tier), Toast.LENGTH_SHORT).show();
         } catch (Exception e) {
-            tvDeviceInfo.setText("Error detectando dispositivo: " + e.getMessage());
             deviceInfo = null;
             fpsPredictor = null;
         }
@@ -167,39 +146,43 @@ public class RupeeXMainActivity extends AppCompatActivity implements GameListAda
         gamesRecyclerView = findViewById(R.id.rv_games);
         gamesRecyclerView.setLayoutManager(new LinearLayoutManager(this));
 
-        // Botón compartir dispositivo
-        View btnShare = findViewById(R.id.btn_share_device);
-        if (btnShare != null) {
-            btnShare.setOnClickListener(v -> shareDeviceInfo());
-        }
-
-        // Botón elegir carpeta de juegos
-        View btnChooseFolder = findViewById(R.id.btn_choose_folder);
+        // Botón elegir carpeta de juegos: solo aparece sin carpeta elegida
+        // (con carpeta, se cambia desde Ajustes > Carpeta de juegos).
+        btnChooseFolder = findViewById(R.id.btn_choose_folder);
         if (btnChooseFolder != null) {
             btnChooseFolder.setOnClickListener(v -> openFolderPicker());
         }
+        updateChooseFolderVisibility();
 
-        // Botón crear pack desde un archivo suelto (NSP/XCI)
-        View btnCreateFromFile = findViewById(R.id.btn_create_from_file);
-        if (btnCreateFromFile != null) {
-            btnCreateFromFile.setOnClickListener(v -> {
-                Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
-                intent.addCategory(Intent.CATEGORY_OPENABLE);
-                intent.setType("*/*");
-                intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
-                createFilePickerLauncher.launch(intent);
-            });
-        }
-
-        // Cargar juegos reales: si hay carpeta guardada, escanearla; si no, biblioteca vacia
+        // Wizard de primera ejecución
         SharedPreferences prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
-        String savedUri = prefs.getString(PREF_GAMES_FOLDER, null);
-        if (savedUri != null) {
-            Uri uri = Uri.parse(savedUri);
-            loadGamesFromFolder(uri);
+        if (!FirstRunWizardActivity.isWizardDone(prefs)) {
+            startActivity(new Intent(this, FirstRunWizardActivity.class));
+            // No terminamos aquí; el usuario vuelve y onResume reescaneará
         } else {
-            showEmptyState();
+            // Cargar juegos reales: si hay carpeta guardada, escanearla; si no, biblioteca vacia
+            String savedUri = prefs.getString(PREF_GAMES_FOLDER, null);
+            if (savedUri != null) {
+                Uri uri = Uri.parse(savedUri);
+                loadGamesFromFolder(uri);
+            } else {
+                showEmptyState();
+            }
         }
+    }
+
+    /** El botón de elegir carpeta solo se ve cuando aun no hay carpeta elegida. */
+    private void updateChooseFolderVisibility() {
+        if (btnChooseFolder == null) return;
+        String saved = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+                .getString(PREF_GAMES_FOLDER, null);
+        btnChooseFolder.setVisibility(saved == null ? View.VISIBLE : View.GONE);
+    }
+
+    private String graphicsName(GraphicsTier tier) {
+        if (tier == GraphicsTier.HIGH) return getString(R.string.graphics_high);
+        if (tier == GraphicsTier.MEDIUM) return getString(R.string.graphics_medium);
+        return getString(R.string.graphics_low);
     }
 
     /** Al volver de crear un pack (o de Ajustes) se reescanea: el pack nuevo
@@ -207,6 +190,12 @@ public class RupeeXMainActivity extends AppCompatActivity implements GameListAda
     @Override
     protected void onResume() {
         super.onResume();
+        // Si el idioma cambio en Ajustes, recrear para aplicar los textos nuevos.
+        if (!AppLang.selected(this).equals(langAtCreate)) {
+            recreate();
+            return;
+        }
+        updateChooseFolderVisibility();
         if (firstResume) { firstResume = false; return; }
         SharedPreferences prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
         String savedUri = prefs.getString(PREF_GAMES_FOLDER, null);
@@ -259,22 +248,13 @@ public class RupeeXMainActivity extends AppCompatActivity implements GameListAda
 
     /**
      * Barra inferior estilo consola (reemplaza al antiguo botón flotante, que
-     * no tenia accion): Ajustes siempre visible, Filtro de la biblioteca
-     * (las mismas cuatro pestañas), cambio de vista Lista/Cuadricula y Donar.
+     * no tenia accion): solo Filtro (seccion + categoria) y Vista lista/
+     * cuadricula, con iconos. Ajustes (tuerca) y Donar (corazon) ya estan
+     * arriba en la barra de titulo: duplicarlos aqui no aportaba nada.
      */
     private void setupBottomBar() {
         btnBarFilter = findViewById(R.id.btn_bar_filter);
         btnBarView = findViewById(R.id.btn_bar_view);
-        View btnSettings = findViewById(R.id.btn_bar_settings);
-        View btnDonate = findViewById(R.id.btn_bar_donate);
-        if (btnSettings != null) btnSettings.setOnClickListener(v -> {
-            com.rupeex.core.ui.WiiSound.click(this);
-            openSettings();
-        });
-        if (btnDonate != null) btnDonate.setOnClickListener(v -> {
-            com.rupeex.core.ui.WiiSound.click(this);
-            openDonations();
-        });
         if (btnBarFilter != null) btnBarFilter.setOnClickListener(v -> {
             com.rupeex.core.ui.WiiSound.click(this);
             showFilterDialog();
@@ -288,39 +268,144 @@ public class RupeeXMainActivity extends AppCompatActivity implements GameListAda
         updateViewLabel();
     }
 
-    private static final String[] TAB_SHORT = {"Bien", "Regular", "Difícil", "XCI/NSP"};
-    private static final String[] TAB_LONG = {
-            "Correrá bien (packs listos)",
-            "Regular (packs listos)",
-            "Difícil / no corre (packs listos)",
-            "XCI / NSP (archivos para crear packs)"};
+    private String tabShort(int tab) {
+        switch (tab) {
+            case 0: return getString(R.string.tab_short_good);
+            case 1: return getString(R.string.tab_short_fair);
+            case 2: return getString(R.string.tab_short_bad);
+            default: return getString(R.string.tab_short_archive);
+        }
+    }
+
+    private String tabLong(int tab) {
+        switch (tab) {
+            case 0: return getString(R.string.filter_long_good);
+            case 1: return getString(R.string.filter_long_fair);
+            case 2: return getString(R.string.filter_long_bad);
+            default: return getString(R.string.filter_long_archive);
+        }
+    }
 
     private void updateFilterLabel() {
         if (btnBarFilter != null) {
-            btnBarFilter.setText("Filtro: " + TAB_SHORT[Math.max(0, Math.min(3, currentTab))]);
+            String tab = tabShort(Math.max(0, Math.min(3, currentTab)));
+            boolean byCategory = selectedCategory != null && !selectedCategory.isEmpty();
+            // Sin texto en la barra: el estado actual va en contentDescription
+            // y, si hay categoria elegida, el embudo cambia a amarillo.
+            btnBarFilter.setContentDescription(byCategory
+                    ? getString(R.string.filter_label_tab_cat, tab, selectedCategory)
+                    : getString(R.string.filter_label_tab, tab));
+            btnBarFilter.setImageResource(byCategory ? R.drawable.ic_filter_active : R.drawable.ic_filter);
         }
     }
 
     private void updateViewLabel() {
         if (btnBarView != null) {
-            btnBarView.setText(gridView ? "Vista: Cuadrícula" : "Vista: Lista");
+            // Sin texto en la barra: icono del modo actual + descripcion accesible.
+            btnBarView.setImageResource(gridView ? R.drawable.ic_view_grid : R.drawable.ic_view_list);
+            btnBarView.setContentDescription(
+                    gridView ? getString(R.string.view_grid) : getString(R.string.view_list));
         }
     }
 
-    private void showFilterDialog() {
-        CharSequence[] items = new CharSequence[4];
-        for (int i = 0; i < 4; i++) {
-            items[i] = (i == currentTab ? "● " : "○ ") + TAB_LONG[i];
+    /** Categorias (generos) presentes en la biblioteca, ordenadas. */
+    private List<String> collectCategories() {
+        java.util.TreeSet<String> set = new java.util.TreeSet<>();
+        for (Prediction p : allPredictions) {
+            if (p.genre == null) continue;
+            for (String g : p.genre.split(",")) {
+                String t = g.trim();
+                if (!t.isEmpty()) set.add(t);
+            }
         }
+        return new ArrayList<>(set);
+    }
+
+    private static boolean genreMatches(String genre, String category) {
+        if (category == null || category.isEmpty()) return true;
+        if (genre == null) return false;
+        for (String g : genre.split(",")) {
+            if (g.trim().equalsIgnoreCase(category)) return true;
+        }
+        return false;
+    }
+
+    private android.widget.RadioButton filterRadio(String text, boolean checked) {
+        android.widget.RadioButton rb = new android.widget.RadioButton(this);
+        rb.setText(text);
+        rb.setTextSize(16);
+        rb.setTextColor(0xFF2B2B2B);
+        rb.setChecked(checked);
+        int pad = (int) (6 * getResources().getDisplayMetrics().density);
+        rb.setPadding(pad, pad, pad, pad);
+        return rb;
+    }
+
+    /** Filtro de la biblioteca: seccion (las 4 pestañas) + categoria/genero. */
+    private void showFilterDialog() {
+        final List<String> categories = collectCategories();
+        final int[] selTab = {currentTab};
+        final int[] selCat = {0};
+        android.widget.LinearLayout box = new android.widget.LinearLayout(this);
+        box.setOrientation(android.widget.LinearLayout.VERTICAL);
+        int pad = (int) (20 * getResources().getDisplayMetrics().density);
+        box.setPadding(pad, pad, pad, pad);
+
+        android.widget.TextView hTab = new android.widget.TextView(this);
+        hTab.setText(getString(R.string.filter_section_tab));
+        hTab.setTextColor(0xFF0073A8);
+        hTab.setTextSize(15);
+        hTab.setTypeface(null, android.graphics.Typeface.BOLD);
+        box.addView(hTab);
+
+        android.widget.RadioGroup rgTabs = new android.widget.RadioGroup(this);
+        for (int i = 0; i < 4; i++) {
+            android.widget.RadioButton rb = filterRadio(tabLong(i), i == currentTab);
+            final int t = i;
+            rb.setOnCheckedChangeListener((b, checked) -> { if (checked) selTab[0] = t; });
+            rgTabs.addView(rb);
+        }
+        box.addView(rgTabs);
+
+        android.widget.TextView hCat = new android.widget.TextView(this);
+        hCat.setText(getString(R.string.filter_section_category));
+        hCat.setTextColor(0xFF0073A8);
+        hCat.setTextSize(15);
+        hCat.setTypeface(null, android.graphics.Typeface.BOLD);
+        hCat.setPadding(0, pad / 2, 0, 0);
+        box.addView(hCat);
+
+        android.widget.RadioGroup rgCats = new android.widget.RadioGroup(this);
+        android.widget.RadioButton all = filterRadio(getString(R.string.filter_all_categories),
+                selectedCategory == null || selectedCategory.isEmpty());
+        all.setOnCheckedChangeListener((b, checked) -> { if (checked) selCat[0] = 0; });
+        rgCats.addView(all);
+        for (int i = 0; i < categories.size(); i++) {
+            String c = categories.get(i);
+            android.widget.RadioButton rb = filterRadio(c, c.equals(selectedCategory));
+            final int idx = i + 1;
+            rb.setOnCheckedChangeListener((b, checked) -> { if (checked) selCat[0] = idx; });
+            rgCats.addView(rb);
+        }
+        android.widget.ScrollView catScroll = new android.widget.ScrollView(this);
+        catScroll.addView(rgCats);
+        int maxH = (int) (180 * getResources().getDisplayMetrics().density);
+        catScroll.setLayoutParams(new android.widget.LinearLayout.LayoutParams(
+                android.widget.LinearLayout.LayoutParams.MATCH_PARENT, maxH));
+        box.addView(catScroll);
+
         new android.app.AlertDialog.Builder(this)
-                .setTitle("Filtrar la biblioteca")
-                .setItems(items, (d, w) -> {
-                    currentTab = w;
+                .setTitle(getString(R.string.filter_title))
+                .setView(box)
+                .setPositiveButton(getString(R.string.filter_apply), (d, w) -> {
+                    currentTab = selTab[0];
+                    selectedCategory = selCat[0] <= 0 || selCat[0] > categories.size()
+                            ? "" : categories.get(selCat[0] - 1);
                     updateTabStyles();
                     updateFilterLabel();
                     applyTabFilter();
                 })
-                .setNegativeButton("Cancelar", null)
+                .setNegativeButton(getString(R.string.cancel), null)
                 .show();
     }
 
@@ -404,15 +489,18 @@ public class RupeeXMainActivity extends AppCompatActivity implements GameListAda
             else if (p.level == FpsPredictor.PerformanceLevel.WILL_RUN_FAIR) counts[1]++;
             else if (p.level == FpsPredictor.PerformanceLevel.MAY_STRUGGLE) counts[2]++;
         }
-        String[] labels = {"Correrá bien", "Regular", "Difícil / no corre", "XCI / NSP"};
+        String[] labels = {getString(R.string.tab_good), getString(R.string.tab_fair),
+                getString(R.string.tab_bad), getString(R.string.tab_archive)};
         for (int i = 0; i < 4; i++) {
             if (tabButtons[i] != null) tabButtons[i].setText(labels[i] + " (" + counts[i] + ")");
         }
     }
 
     private void applyTabFilter() {
+        if (gamesRecyclerView == null) return;
         List<Prediction> filtered = new ArrayList<>();
         for (Prediction p : allPredictions) {
+            if (!genreMatches(p.genre, selectedCategory)) continue;
             if (currentTab == 3) {
                 // XCI / NSP: los archivos originales, para crear packs.
                 if (p.isArchive()) filtered.add(p);
@@ -428,12 +516,38 @@ public class RupeeXMainActivity extends AppCompatActivity implements GameListAda
         if (tvLibraryHint != null) {
             tvLibraryHint.setText(filtered.isEmpty()
                     ? (currentTab == 3
-                        ? "No hay archivos XCI/NSP en tu carpeta de juegos."
-                        : "No hay packs listos en esta pestaña. Crea packs desde la pestaña XCI / NSP.")
+                        ? getString(R.string.library_hint_archive_empty)
+                        : getString(R.string.library_hint_perf_empty))
                     : (currentTab == 3
-                        ? "Toca un archivo para crear su pack en el telefono. Pulsacion larga: ver actualizaciones y DLC."
-                        : "Toca un juego para ejecutarlo. Pulsacion larga: ver actualizaciones y DLC."));
+                        ? getString(R.string.library_hint_archive)
+                        : getString(R.string.library_hint_perf)));
         }
+    }
+
+    /** Lee el genero de cada juego desde su ficha publica (con cache en el
+     *  telefono) para que el filtro por categoria tenga opciones. En segundo
+     *  plano y una sola pasada a la vez; al terminar refresca la lista. */
+    private void loadGenresInBackground(List<Prediction> snapshot) {
+        if (genresLoading) return;
+        genresLoading = true;
+        new Thread(() -> {
+            try {
+                for (Prediction p : snapshot) {
+                    if (p.genre != null && !p.genre.isEmpty()) continue;
+                    try {
+                        GameMeta m = GameMeta.load(this,
+                                CoverArt.keyFor(p.titleId, p.gameTitle), p.gameTitle);
+                        if (m != null && m.genre != null && !m.genre.isEmpty()) p.genre = m.genre;
+                    } catch (Exception ignored) {}
+                }
+            } finally {
+                genresLoading = false;
+            }
+            runOnUiThread(() -> {
+                updateFilterLabel();
+                applyTabFilter();
+            });
+        }, "rupeex-generos").start();
     }
 
     /** Abre el selector de carpeta (SAF) */
@@ -447,7 +561,7 @@ public class RupeeXMainActivity extends AppCompatActivity implements GameListAda
 
     /** Escanea la carpeta elegida y muestra los juegos reales encontrados */
     private void loadGamesFromFolder(Uri folderUri) {
-        if (tvLibraryTitle != null) tvLibraryTitle.setText("Escaneando tu carpeta de juegos...");
+        if (tvLibraryTitle != null) tvLibraryTitle.setText(getString(R.string.library_scanning));
 
         // Escanear en hilo secundario para no bloquear UI
         new Thread(() -> {
@@ -485,15 +599,15 @@ public class RupeeXMainActivity extends AppCompatActivity implements GameListAda
             runOnUiThread(() -> {
                 if (scanned.isEmpty()) {
                     showEmptyState();
-                    Toast.makeText(this, "No se encontraron juegos. La carpeta debe contener dumps con base/exefs, paquetes .nup o archivos .nsp/.xci", Toast.LENGTH_LONG).show();
+                    Toast.makeText(this, getString(R.string.library_no_games_toast), Toast.LENGTH_LONG).show();
                     return;
                 }
 
-                tvLibraryTitle.setText("Tus juegos (" + scanned.size() + " encontrados)");
+                tvLibraryTitle.setText(getString(R.string.library_count_fmt, scanned.size()));
 
                 List<Prediction> predictions = new ArrayList<>();
                 for (GameScanner.ScannedGame game : scanned) {
-                    String cleanName = GameScanner.cleanGameName(game.name);
+                    String cleanName = GameScanner.cleanGameName(this, game.name);
                     // Extraer title ID del nombre si existe (16 hex chars)
                     String titleId = extractTitleId(game.name);
                     if ("0100000000000000".equals(titleId) && game.path != null
@@ -506,7 +620,7 @@ public class RupeeXMainActivity extends AppCompatActivity implements GameListAda
 
                     Prediction p;
                     if (fpsPredictor != null) {
-                        p = fpsPredictor.predict(cleanName, titleId,
+                        p = fpsPredictor.predict(this, cleanName, titleId,
                                 demanding ? 8 : 4,
                                 demanding ? 6144 : 4096,
                                 demanding);
@@ -514,7 +628,7 @@ public class RupeeXMainActivity extends AppCompatActivity implements GameListAda
                         p = new FpsPredictor.Prediction(cleanName, titleId,
                                 GraphicsTier.defaultTier(),
                                 FpsPredictor.PerformanceLevel.WILL_RUN_WELL,
-                                30, 60, "Funcionará bien");
+                                30, 60, getString(R.string.perf_good));
                     }
                     // Ruta real del juego escaneado (para lanzarlo/crearlo de verdad)
                     String posix = game.path != null && game.path.startsWith("/")
@@ -527,8 +641,8 @@ public class RupeeXMainActivity extends AppCompatActivity implements GameListAda
                     p.packPath = resolveReadyPack(game, posix, titleId);
                     boolean ready = p.packPath != null;
                     p.description = p.description + (ready
-                            ? "\n[Listo para jugar]"
-                            : "\n[Falta crear el pack: tocalo y pulsa Crear pack]");
+                            ? getString(R.string.library_ready_suffix)
+                            : getString(R.string.library_missing_pack_suffix));
                     predictions.add(p);
                 }
 
@@ -541,6 +655,7 @@ public class RupeeXMainActivity extends AppCompatActivity implements GameListAda
                 updateTabCounts();
                 applyTabFilter();
                 processPendingAction();
+                loadGenresInBackground(new ArrayList<>(predictions));
 
                 // Scroll al inicio
                 gamesRecyclerView.scrollToPosition(0);
@@ -550,7 +665,7 @@ public class RupeeXMainActivity extends AppCompatActivity implements GameListAda
 
     /** Biblioteca vacia: ningún juego hasta que el usuario elige su carpeta real */
     private void showEmptyState() {
-        tvLibraryTitle.setText("Sin juegos todavia - elige tu carpeta de juegos para escanearla");
+        tvLibraryTitle.setText(getString(R.string.library_none));
         allPredictions.clear();
         twinPackPaths.clear();
         updateTabCounts();
@@ -687,7 +802,7 @@ public class RupeeXMainActivity extends AppCompatActivity implements GameListAda
     private void openCreateForUri(Uri uri) {
         final boolean[] copyCancelled = {false};
         android.widget.TextView dlgMsg = new android.widget.TextView(this);
-        dlgMsg.setText("Juego elegido\n\nLeyendo tu archivo...\n(No cierres la app)");
+        dlgMsg.setText(getString(R.string.prep_reading));
         dlgMsg.setTextColor(0xFF2B2B2B);
         dlgMsg.setTextSize(15);
         int pad = (int) (24 * getResources().getDisplayMetrics().density);
@@ -698,9 +813,9 @@ public class RupeeXMainActivity extends AppCompatActivity implements GameListAda
         android.widget.ProgressBar dlgBar = new android.widget.ProgressBar(this);
         dlgBox.addView(dlgBar);
         android.app.AlertDialog dialog = new android.app.AlertDialog.Builder(this)
-                .setTitle("Preparando tu juego")
+                .setTitle(getString(R.string.prep_title))
                 .setView(dlgBox)
-                .setNegativeButton("Cancelar", (d, w) -> copyCancelled[0] = true)
+                .setNegativeButton(getString(R.string.cancel), (d, w) -> copyCancelled[0] = true)
                 .create();
         dialog.setCanceledOnTouchOutside(false);
         dialog.show();
@@ -735,8 +850,7 @@ public class RupeeXMainActivity extends AppCompatActivity implements GameListAda
                     f = new File(dir, name);
                     // Reutilizar la copia en cache si ya esta completa (reintentos).
                     if (f.isFile() && dispTotal > 0 && f.length() == dispTotal) {
-                        runOnUiThread(() -> dlgMsg.setText("Juego elegido: " + dispName
-                                + "\n\nTu copia ya estaba preparada. Leyendo..."));
+                        runOnUiThread(() -> dlgMsg.setText(getString(R.string.prep_chosen_fmt, dispName)));
                     } else
                     try (java.io.InputStream in = getContentResolver().openInputStream(uri);
                          java.io.FileOutputStream out = new java.io.FileOutputStream(f)) {
@@ -751,11 +865,11 @@ public class RupeeXMainActivity extends AppCompatActivity implements GameListAda
                             if (copied - lastShown >= (8L << 20)) {
                                 lastShown = copied;
                                 final long shownCopied = copied;
-                                runOnUiThread(() -> dlgMsg.setText("Juego elegido: " + dispName
-                                        + "\n\nCopiando tu archivo a RupeeX para leerlo..."
-                                        + "\n" + mb(shownCopied)
-                                        + (dispTotal > 0 ? " de " + mb(dispTotal) + " MB" : " MB")
-                                        + "\n(No cierres la app)"));
+                                runOnUiThread(() -> dlgMsg.setText(getString(R.string.prep_copying_fmt, dispName)
+                                        + "\n" + (dispTotal > 0
+                                            ? getString(R.string.prep_mb_fmt, mb(shownCopied), mb(dispTotal))
+                                            : getString(R.string.prep_mb_only_fmt, mb(shownCopied)))
+                                        + "\n" + getString(R.string.prep_do_not_close)));
                             }
                         }
                     }
@@ -763,8 +877,8 @@ public class RupeeXMainActivity extends AppCompatActivity implements GameListAda
                     runOnUiThread(() -> {
                         dialog.dismiss();
                         Toast.makeText(this,
-                                copyCancelled[0] ? "Preparacion cancelada"
-                                        : "No se pudo leer el archivo elegido",
+                                copyCancelled[0] ? getString(R.string.prep_cancelled)
+                                        : getString(R.string.prep_failed),
                                 Toast.LENGTH_LONG).show();
                     });
                     return;
@@ -819,35 +933,41 @@ public class RupeeXMainActivity extends AppCompatActivity implements GameListAda
         boolean ready = prediction.packPath != null
                 && com.rupeex.core.pack.PackLocator.isReady(new File(prediction.packPath));
         final List<String> opts = new ArrayList<>();
-        opts.add("Ver contenido (actualizaciones y DLC)");
-        opts.add(ready ? "Jugar" : "Crear pack");
+        opts.add(getString(R.string.action_view_contents));
+        opts.add(ready ? getString(R.string.action_play) : getString(R.string.action_create_pack));
         if (ready && prediction.isArchive()) {
-            opts.add("Crear pack de nuevo");
-            opts.add("Borrar XCI/NSP original");
+            opts.add(getString(R.string.detail_recreate));
+            opts.add(getString(R.string.action_delete_original));
+        }
+        if (ready) {
+            opts.add(getString(R.string.action_delete_pack));
+        }
+        if (prediction.isArchive()) {
+            opts.add(getString(R.string.action_delete_archive));
         }
         new android.app.AlertDialog.Builder(this)
                 .setTitle(prediction.gameTitle)
                 .setItems(opts.toArray(new CharSequence[0]), (d, w) -> {
-                    String o = opts.get(w);
-                    if (o.startsWith("Ver contenido")) showContents(prediction);
-                    else if (o.equals("Jugar")) launchGame(prediction);
-                    else if (o.equals("Crear pack de nuevo") || o.equals("Crear pack")) openCreate(prediction);
-                    else if (o.equals("Borrar XCI/NSP original")) confirmDeleteArchive(prediction);
+                    int idx = 0;
+                    if (w == idx++) showContents(prediction);
+                    else if (w == idx++) {
+                        if (ready) launchGame(prediction);
+                        else openCreate(prediction);
+                    } else if (ready && prediction.isArchive() && w == idx++) openCreate(prediction);
+                    else if (ready && prediction.isArchive() && w == idx++) confirmDeleteArchive(prediction);
+                    else if (ready && w == idx++) confirmDeletePack(prediction);
+                    else if (prediction.isArchive() && w == idx++) confirmDeleteArchive(prediction);
                 })
                 .show();
         return true;
     }
 
-    private static final class Contents {
-        String appId = "";
-        final List<RupeeXImporter.Title> titles = new ArrayList<>();
-    }
-
     /** Muestra, en secciones separadas, la base, las actualizaciones y los DLC
-     *  que pertencen al juego (en el pack creado y/o en tu carpeta de archivos). */
+     *  que pertenecen al juego (en el pack creado y/o en tu carpeta de archivos).
+     *  Usa el mismo dialogo Wii de 3 secciones que la ficha del juego. */
     private void showContents(Prediction prediction) {
         android.widget.TextView loading = new android.widget.TextView(this);
-        loading.setText("Leyendo el contenido de tu juego...\n(solo cabeceras, es rapido)");
+        loading.setText(getString(R.string.contents_loading));
         loading.setTextColor(0xFF2B2B2B);
         loading.setTextSize(15);
         int pad = (int) (24 * getResources().getDisplayMetrics().density);
@@ -858,300 +978,201 @@ public class RupeeXMainActivity extends AppCompatActivity implements GameListAda
                 .create();
         progress.show();
 
+        final List<Prediction> snapshot = new ArrayList<>(allPredictions);
         new Thread(() -> {
-            Contents c = collectContents(prediction);
-            String text = PackBuilder.describeContents(c.titles, c.appId);
-            String full = (c.appId == null || c.appId.isEmpty() ? "" : "ID base: " + c.appId + "\n\n") + text;
+            GameContents.Contents c = GameContents.collect(this, prediction, snapshot);
             runOnUiThread(() -> {
                 progress.dismiss();
-                android.widget.TextView tv = new android.widget.TextView(this);
-                tv.setText(full);
-                tv.setTextColor(0xFF2B2B2B);
-                tv.setTextSize(14);
-                tv.setPadding(pad, pad, pad, pad);
-                android.widget.ScrollView sv = new android.widget.ScrollView(this);
-                sv.addView(tv);
-                new android.app.AlertDialog.Builder(this)
-                        .setTitle(prediction.gameTitle)
-                        .setView(sv)
-                        .setPositiveButton("Cerrar", null)
-                        .show();
+                showContentsDialog(c, prediction.gameTitle);
             });
         }, "rupeex-contenido").start();
     }
 
-    /**
-     * Junta el contenido del juego desde tres sitios y lo deduplica:
-     * 1) el registro del pack creado (rupeex-pack.txt: cada archivo usado) y
-     *    sus carpetas updates//aoc/;
-     * 2) si la fuente es una carpeta dump, sus updates/ y dlc/;
-     * 3) los archivos NSP/XCI/NCA hermanos de la misma carpeta que sondean
-     *    como este juego (base, actualizaciones sueltas y DLC sueltos), con
-     *    respaldo por el Title ID del nombre si un archivo no se puede abrir.
-     */
-    private Contents collectContents(Prediction p) {
-        Contents c = new Contents();
-        c.appId = guessAppId(p);
+    /** Dialogo Wii unificado con 3 secciones: Base, Actualizaciones, DLC. */
+    private void showContentsDialog(GameContents.Contents c, String title) {
+        View dialogView = LayoutInflater.from(this).inflate(R.layout.dialog_game_contents, null);
+        LinearLayout llBase = dialogView.findViewById(R.id.ll_section_base);
+        LinearLayout llUpdates = dialogView.findViewById(R.id.ll_section_updates);
+        LinearLayout llDlc = dialogView.findViewById(R.id.ll_section_dlc);
+        RecyclerView rvBase = dialogView.findViewById(R.id.rv_base);
+        RecyclerView rvUpdates = dialogView.findViewById(R.id.rv_updates);
+        RecyclerView rvDlc = dialogView.findViewById(R.id.rv_dlc);
+        TextView tvNone = dialogView.findViewById(R.id.tv_no_contents);
 
-        if (p.packPath != null) {
-            File packDir = new File(p.packPath);
-            String recId = readPackRecordValue(packDir, "title_id=");
-            if (recId != null && recId.length() == 16) c.appId = recId.toUpperCase(java.util.Locale.ROOT);
-            addPackRecordTitles(packDir, c);
-            scanDumpFolders(packDir, c, true);
+        ContentItemAdapter adapterBase = new ContentItemAdapter();
+        ContentItemAdapter adapterUpdates = new ContentItemAdapter();
+        ContentItemAdapter adapterDlc = new ContentItemAdapter();
+
+        rvBase.setLayoutManager(new LinearLayoutManager(this));
+        rvUpdates.setLayoutManager(new LinearLayoutManager(this));
+        rvDlc.setLayoutManager(new LinearLayoutManager(this));
+        rvBase.setAdapter(adapterBase);
+        rvUpdates.setAdapter(adapterUpdates);
+        rvDlc.setAdapter(adapterDlc);
+
+        List<RupeeXImporter.Title> baseItems = new ArrayList<>();
+        List<RupeeXImporter.Title> updateItems = new ArrayList<>();
+        List<RupeeXImporter.Title> dlcItems = new ArrayList<>();
+
+        for (RupeeXImporter.Title t : c.titles) {
+            if (t.kind == 0) baseItems.add(t);
+            else if (t.kind == 1) updateItems.add(t);
+            else if (t.kind == 2) dlcItems.add(t);
         }
 
-        if (p.gamePath != null && !p.isArchive()) {
-            File srcDir = new File(p.gamePath);
-            if (srcDir.isDirectory()) scanDumpFolders(srcDir, c, false);
+        adapterBase.setItems(baseItems);
+        adapterUpdates.setItems(updateItems);
+        adapterDlc.setItems(dlcItems);
+
+        // Siempre mostrar las 3 secciones; si están vacías, mostrar mensaje informativo
+        if (baseItems.isEmpty()) {
+            showEmptySection(llBase, rvBase, getEmptyMessage(c, 0));
+        }
+        if (updateItems.isEmpty()) {
+            showEmptySection(llUpdates, rvUpdates, getEmptyMessage(c, 1));
+        }
+        if (dlcItems.isEmpty()) {
+            showEmptySection(llDlc, rvDlc, getEmptyMessage(c, 2));
         }
 
-        if (p.isArchive() && p.gamePath != null) {
-            java.util.Set<String> cand = new java.util.LinkedHashSet<>();
-            File self = new File(p.gamePath);
-            cand.add(self.getAbsolutePath());
-            File parent = self.getParentFile();
-            if (parent != null) {
-                File[] sibs = parent.listFiles((d, n) -> {
-                    String ln = n.toLowerCase(java.util.Locale.ROOT);
-                    return ln.endsWith(".nsp") || ln.endsWith(".xci") || ln.endsWith(".nca");
-                });
-                if (sibs != null) for (File s : sibs) cand.add(s.getAbsolutePath());
-            }
-            String parentPath = parent != null ? parent.getAbsolutePath() : null;
-            if (parentPath != null) for (Prediction q : allPredictions) {
-                if (!q.isArchive() || q.gamePath == null) continue;
-                File qp = new File(q.gamePath).getParentFile();
-                if (qp != null && parentPath.equals(qp.getAbsolutePath())) cand.add(q.gamePath);
-            }
-
-            boolean keysOk = ensureProbeKeys();
-            // Si aun no sabemos el ID base, la primera sonda legible lo dice.
-            if (c.appId.isEmpty() && keysOk && self.isFile() && readableFile(self)) {
-                for (RupeeXImporter.Title t : PackBuilder.probeTitles(self)) {
-                    if (t.kind == 0) { c.appId = t.appId.toUpperCase(java.util.Locale.ROOT); break; }
-                    if (c.appId.isEmpty() && t.appId != null && !t.appId.isEmpty())
-                        c.appId = t.appId.toUpperCase(java.util.Locale.ROOT);
-                }
-            }
-
-            List<String> ordered = new ArrayList<>(cand);
-            java.util.Collections.sort(ordered);
-            for (String path : ordered) {
-                File f = new File(path);
-                List<RupeeXImporter.Title> ts = null;
-                if (keysOk && f.isFile() && readableFile(f)) ts = PackBuilder.probeTitles(f);
-                if (ts != null && !ts.isEmpty()) {
-                    for (RupeeXImporter.Title t : ts)
-                        if (PackBuilder.relatedTitle(t, c.appId)) addContentTitle(c, t);
-                } else {
-                    RupeeXImporter.Title h = heuristicTitle(f.getName(), c.appId);
-                    if (h != null) {
-                        h.filePath = f.getAbsolutePath();
-                        addContentTitle(c, h);
-                    }
-                }
+        // Mensaje de estado global (claves, firmware, title_id)
+        if (!c.status.isEmpty()) {
+            String statusMsg = getStatusMessage(c.status, c.isArchive);
+            if (statusMsg != null) {
+                TextView tvStatus = new TextView(this);
+                tvStatus.setText(statusMsg);
+                tvStatus.setTextColor(0xFFE65100); // naranja
+                tvStatus.setTextSize(13);
+                int pad = (int) (16 * getResources().getDisplayMetrics().density);
+                tvStatus.setPadding(pad, pad, pad, pad);
+                ((LinearLayout) dialogView.findViewById(R.id.ll_contents_root)).addView(tvStatus, 0);
             }
         }
-        return c;
+
+        android.app.AlertDialog dlg = new android.app.AlertDialog.Builder(this)
+                .setTitle(title)
+                .setView(dialogView)
+                .setPositiveButton(getString(R.string.contents_close), null)
+                .create();
+        dlg.show();
     }
 
-    private static void addContentTitle(Contents c, RupeeXImporter.Title t) {
-        String key = t.kind + "|" + (t.titleId == null ? "" : t.titleId.toUpperCase(java.util.Locale.ROOT))
-                + "|" + t.version;
-        for (RupeeXImporter.Title e : c.titles) {
-            String ek = e.kind + "|" + (e.titleId == null ? "" : e.titleId.toUpperCase(java.util.Locale.ROOT))
-                    + "|" + e.version;
-            if (ek.equals(key)) {
-                // La entrada del pack manda (trae el rotulo correcto); solo se
-                // completan nombre/archivo si faltan.
-                if (t.inPack && !e.inPack) {
-                    e.inPack = true;
-                    if ((e.fileName == null || e.fileName.isEmpty()) && t.fileName != null) e.fileName = t.fileName;
-                }
-                if ((e.name == null || e.name.isEmpty()) && t.name != null) e.name = t.name;
-                return;
-            }
-        }
-        c.titles.add(t);
+    /** Muestra mensaje en sección vacía. */
+    private void showEmptySection(LinearLayout section, RecyclerView rv, String msg) {
+        rv.setVisibility(View.GONE);
+        TextView tv = new TextView(this);
+        tv.setText(msg);
+        tv.setTextColor(0xFF757575); // gris
+        tv.setTextSize(13);
+        tv.setGravity(android.view.Gravity.CENTER);
+        int pad = (int) (24 * getResources().getDisplayMetrics().density);
+        tv.setPadding(pad, pad, pad, pad);
+        section.addView(tv);
     }
 
-    /** Titulos guardados al crear el pack (pack_file_title=kind<tab>id<tab>version<tab>archivo<tab>nombre). */
-    private void addPackRecordTitles(File packDir, Contents c) {
-        File rec = new File(packDir, "rupeex-pack.txt");
-        if (!rec.isFile()) return;
-        try (java.io.BufferedReader br = new java.io.BufferedReader(
-                new java.io.InputStreamReader(new java.io.FileInputStream(rec),
-                        java.nio.charset.StandardCharsets.UTF_8))) {
-            String line;
-            while ((line = br.readLine()) != null) {
-                String t = line.trim();
-                if (!t.startsWith("pack_file_title=")) continue;
-                String[] f = t.substring("pack_file_title=".length()).split("\t", -1);
-                if (f.length < 3) continue;
-                RupeeXImporter.Title ti = new RupeeXImporter.Title();
-                try { ti.kind = Integer.parseInt(f[0].trim()); } catch (Exception ignored) { continue; }
-                ti.titleId = f[1].trim().toUpperCase(java.util.Locale.ROOT);
-                try { ti.version = Long.parseLong(f[2].trim()); } catch (Exception ignored) {}
-                ti.fileName = f.length > 3 ? f[3].trim() : "";
-                ti.name = f.length > 4 ? f[4].trim() : "";
-                ti.appId = c.appId;
-                ti.inPack = true;
-                addContentTitle(c, ti);
-            }
-        } catch (Exception ignored) {}
-    }
-
-    /** Carpetas base/, updates/<version>/, dlc/<id>/ y aoc/<indice>/ de un dump o pack. */
-    private void scanDumpFolders(File dir, Contents c, boolean includedInPack) {
-        if (dir == null || !dir.isDirectory()) return;
-        String label = includedInPack ? "pack: " : "carpeta: ";
-        String app = c.appId;
-        File base = new File(dir, "base");
-        if (base.isDirectory() && (new File(base, "exefs").isDirectory() || new File(base, "romfs").isDirectory())) {
-            RupeeXImporter.Title t = new RupeeXImporter.Title();
-            t.kind = 0; t.titleId = app; t.appId = app;
-            t.fileName = label + "base/"; t.inPack = includedInPack;
-            addContentTitle(c, t);
+    /** Mensaje según tipo de sección vacía y estado. */
+    private String getEmptyMessage(GameContents.Contents c, int kind) {
+        if ("no_keys".equals(c.status)) {
+            return c.isArchive
+                    ? getString(R.string.contents_no_keys_archive)
+                    : getString(R.string.contents_no_keys_pack);
         }
-        File[] ups = new File(dir, "updates").listFiles();
-        if (ups != null) for (File u : ups) {
-            if (!u.isDirectory()) continue;
-            long ver;
-            try { ver = Long.parseLong(u.getName()); } catch (NumberFormatException e) { continue; }
-            RupeeXImporter.Title t = new RupeeXImporter.Title();
-            t.kind = 1; t.version = ver; t.appId = app;
-            t.titleId = app.isEmpty() ? "" : hexUpper(parseHexMain(app) + 0x800L);
-            t.fileName = label + "updates/" + u.getName() + "/";
-            t.inPack = includedInPack;
-            addContentTitle(c, t);
+        if ("no_firmware".equals(c.status)) {
+            return getString(R.string.contents_no_firmware);
         }
-        File[] aocs = new File(dir, "aoc").listFiles();
-        if (aocs != null) for (File a : aocs) {
-            int idx;
-            try { idx = Integer.parseInt(a.getName().replaceAll("[.].*$", "")); }
-            catch (NumberFormatException e) { continue; }
-            RupeeXImporter.Title t = new RupeeXImporter.Title();
-            t.kind = 2; t.appId = app;
-            t.titleId = app.isEmpty() ? "" : hexUpper(parseHexMain(app) + 0x1000L + idx);
-            t.fileName = label + "aoc/" + a.getName();
-            t.inPack = includedInPack;
-            addContentTitle(c, t);
+        if ("no_title_id".equals(c.status)) {
+            return getString(R.string.contents_no_title_id);
         }
-        File[] dlcs = new File(dir, "dlc").listFiles();
-        if (dlcs != null) for (File d : dlcs) {
-            if (!d.isDirectory() || d.getName().length() != 16) continue;
-            File[] vers = d.listFiles();
-            boolean any = false;
-            if (vers != null) for (File v : vers) {
-                if (!v.isDirectory()) continue;
-                any = true;
-                long ver = 0;
-                try { ver = Long.parseLong(v.getName()); } catch (NumberFormatException ignored) {}
-                RupeeXImporter.Title t = new RupeeXImporter.Title();
-                t.kind = 2; t.appId = app;
-                t.titleId = d.getName().toUpperCase(java.util.Locale.ROOT);
-                t.version = ver;
-                t.fileName = label + "dlc/" + d.getName() + "/" + v.getName() + "/";
-                t.inPack = includedInPack;
-                addContentTitle(c, t);
-            }
-            if (!any) {
-                RupeeXImporter.Title t = new RupeeXImporter.Title();
-                t.kind = 2; t.appId = app;
-                t.titleId = d.getName().toUpperCase(java.util.Locale.ROOT);
-                t.fileName = label + "dlc/" + d.getName() + "/";
-                t.inPack = includedInPack;
-                addContentTitle(c, t);
-            }
+        switch (kind) {
+            case 0: return getString(R.string.contents_no_base);
+            case 1: return getString(R.string.contents_no_updates);
+            case 2: return getString(R.string.contents_no_dlc);
+            default: return "";
         }
     }
 
-    /** Titulo aproximado desde el nombre de archivo (Title ID entre 16 hex) cuando
-     *  el archivo no se puede abrir por ruta (SAF) o faltan las claves. */
-    private RupeeXImporter.Title heuristicTitle(String fileName, String appId) {
-        if (fileName == null || appId == null || appId.isEmpty()) return null;
-        String id = extractTitleId(fileName);
-        if (id == null || id.length() != 16 || "0100000000000000".equals(id)) return null;
-        long tid = parseHexMain(id), app = parseHexMain(appId);
-        boolean rel = (tid & ~0xFFFL) == app
-                || ((tid & ~0xFFFFL) == (app & ~0xFFFFL) && (tid & 0xFFFFL) >= 0x1000L);
-        if (!rel) return null;
-        RupeeXImporter.Title t = new RupeeXImporter.Title();
-        t.titleId = id;
-        t.appId = appId;
-        t.fileName = fileName;
-        long low = tid & 0xFFFL;
-        t.kind = low == 0x800L ? 1 : (low >= 0x1000L ? 2 : 0);
-        java.util.regex.Matcher m = java.util.regex.Pattern.compile("\\[v(\\d+)\\]").matcher(fileName);
-        if (m.find()) {
-            try { t.version = Long.parseLong(m.group(1)); } catch (Exception ignored) {}
-        }
-        return t;
-    }
-
-    private String guessAppId(Prediction p) {
-        String id = p.titleId;
-        if (id != null && id.length() == 16 && !"0100000000000000".equals(id))
-            return hexUpper(parseHexMain(id) & ~0xFFFL);
-        if (p.packPath != null) {
-            String rec = readPackRecordValue(new File(p.packPath), "title_id=");
-            if (rec != null && rec.length() == 16) return rec.toUpperCase(java.util.Locale.ROOT);
-        }
-        return "";
-    }
-
-    private boolean ensureProbeKeys() {
-        try {
-            File keys = RupeeXSettingsActivity.internalKeysFile(this);
-            if (keys.isFile() && keys.length() > 0) return PackBuilder.loadKeys(keys) == 0;
-        } catch (Exception ignored) {}
-        return false;
-    }
-
-    private static boolean readableFile(File f) {
-        try (java.io.RandomAccessFile raf = new java.io.RandomAccessFile(f, "r")) {
-            return raf.length() > 0;
-        } catch (Exception e) {
-            return false;
+    /** Mensaje de estado global. */
+    private String getStatusMessage(String status, boolean isArchive) {
+        switch (status) {
+            case "no_keys":
+                return isArchive
+                        ? getString(R.string.contents_status_no_keys_archive)
+                        : getString(R.string.contents_status_no_keys_pack);
+            case "no_firmware":
+                return getString(R.string.contents_status_no_firmware);
+            case "no_title_id":
+                return getString(R.string.contents_status_no_title_id);
+            default:
+                return null;
         }
     }
 
-    private static long parseHexMain(String s) {
-        try { return Long.parseUnsignedLong(s == null ? "" : s.trim(), 16); }
-        catch (Exception e) { return 0; }
-    }
-
-    private static String hexUpper(long v) {
-        return String.format(java.util.Locale.ROOT, "%016X", v);
-    }
+    // El contenido de un juego se lee con GameContents (ver showContents).
 
     /** Borra el .xci/.nsp original cuando su pack ya esta listo, con confirmacion. */
     private void confirmDeleteArchive(Prediction prediction) {
         final File f = prediction.gamePath != null ? new File(prediction.gamePath) : null;
         if (f == null || !f.isFile()) {
-            Toast.makeText(this, "No se encontro el archivo del juego", Toast.LENGTH_LONG).show();
+            Toast.makeText(this, getString(R.string.delete_not_found), Toast.LENGTH_LONG).show();
             return;
         }
         long mb = Math.round(f.length() / (1024.0 * 1024.0));
         new android.app.AlertDialog.Builder(this)
-                .setTitle("Borrar el archivo original")
-                .setMessage("Tu pack ya esta listo para jugar.\n\n"
-                        + f.getName() + " (" + mb + " MB)\n\n"
-                        + "Si lo borras recuperas ese espacio. Esto no se puede deshacer.")
-                .setPositiveButton("Si, borrar", (d, w) -> new Thread(() -> {
+                .setTitle(getString(R.string.delete_title))
+                .setMessage(getString(R.string.delete_msg_fmt, f.getName(), mb))
+                .setPositiveButton(getString(R.string.delete_yes), (d, w) -> new Thread(() -> {
                     boolean ok = f.delete();
                     final String m = ok
-                            ? "Archivo borrado. Liberados " + mb + " MB."
-                            : "No se pudo borrar el archivo (permiso del sistema). "
-                              + "Borralo desde tu explorador de archivos.";
+                            ? getString(R.string.delete_done_fmt, mb)
+                            : getString(R.string.delete_failed);
                     runOnUiThread(() -> {
                         Toast.makeText(this, m, Toast.LENGTH_LONG).show();
                         if (ok) rescanLibrary();
                     });
                 }).start())
-                .setNegativeButton("Dejarlo", null)
+                .setNegativeButton(getString(R.string.delete_keep), null)
                 .show();
+    }
+
+    /** Borra el pack creado (carpeta del pack) con confirmacion. */
+    private void confirmDeletePack(Prediction prediction) {
+        final File packDir = prediction.packPath != null ? new File(prediction.packPath) : null;
+        if (packDir == null || !packDir.isDirectory()) {
+            Toast.makeText(this, getString(R.string.delete_pack_not_found), Toast.LENGTH_LONG).show();
+            return;
+        }
+        long mb = getDirSizeMb(packDir);
+        new android.app.AlertDialog.Builder(this)
+                .setTitle(getString(R.string.delete_pack_title))
+                .setMessage(getString(R.string.delete_pack_msg_fmt, packDir.getName(), mb))
+                .setPositiveButton(getString(R.string.delete_yes), (d, w) -> new Thread(() -> {
+                    boolean ok = deleteDir(packDir);
+                    final String m = ok
+                            ? getString(R.string.delete_pack_done_fmt, mb)
+                            : getString(R.string.delete_pack_failed);
+                    runOnUiThread(() -> {
+                        Toast.makeText(this, m, Toast.LENGTH_LONG).show();
+                        if (ok) rescanLibrary();
+                    });
+                }).start())
+                .setNegativeButton(getString(R.string.delete_keep), null)
+                .show();
+    }
+
+    private long getDirSizeMb(File dir) {
+        long size = 0;
+        File[] files = dir.listFiles();
+        if (files != null) for (File f : files) size += f.isDirectory() ? getDirSizeMb(f) : f.length();
+        return Math.round(size / (1024.0 * 1024.0));
+    }
+
+    private boolean deleteDir(File dir) {
+        File[] files = dir.listFiles();
+        if (files != null) for (File f : files) {
+            if (f.isDirectory()) deleteDir(f);
+            else f.delete();
+        }
+        return dir.delete();
     }
 
     private void rescanLibrary() {
@@ -1216,47 +1237,13 @@ public class RupeeXMainActivity extends AppCompatActivity implements GameListAda
         startActivity(intent);
     }
 
-    /** Compartir información del dispositivo por WhatsApp */
-    private void shareDeviceInfo() {
-        if (deviceInfo == null) {
-            Toast.makeText(this, "No hay información del dispositivo disponible", Toast.LENGTH_SHORT).show();
-            return;
-        }
-
-        String text = "RupeeX - Info del dispositivo\n" +
-                "======================\n" +
-                "Modelo: " + deviceInfo.manufacturer + " " + deviceInfo.model + "\n" +
-                "Procesador: " + deviceInfo.cpuArchitecture + " (" + deviceInfo.cpuCores + " cores)\n" +
-                "GPU: " + deviceInfo.gpu + "\n" +
-                "RAM: " + deviceInfo.ramTotalMb + " MB\n" +
-                "Vulkan: " + deviceInfo.vulkanVersion + "\n" +
-                "Nivel: " + deviceInfo.tier + "\n" +
-                "Graficos por defecto: " + GraphicsTier.defaultTier().displayName + "\n" +
-                keysShareLine() + "\n" +
-                firmwareShareLine() + "\n" +
-                "\nEnviado desde RupeeX";
-
-        Intent sendIntent = new Intent();
-        sendIntent.setAction(Intent.ACTION_SEND);
-        sendIntent.putExtra(Intent.EXTRA_TEXT, text);
-        sendIntent.setType("text/plain");
-        sendIntent.setPackage("com.whatsapp");
-
-        if (sendIntent.resolveActivity(getPackageManager()) != null) {
-            startActivity(sendIntent);
-        } else {
-            Intent shareIntent = Intent.createChooser(sendIntent, "Compartir info del dispositivo");
-            startActivity(shareIntent);
-        }
-    }
-
     /** Linea para Compartir: estado y version de las prod.keys cargadas en la app.
      *  La "version" sale de la revision mas alta de master_key presente en el
      *  archivo (solo se leen los nombres de las entradas, nunca los valores). */
     private String keysShareLine() {
         java.io.File keys = RupeeXSettingsActivity.internalKeysFile(this);
         if (!keys.isFile() || keys.length() == 0) {
-            return "Claves prod.keys: sin cargar";
+            return getString(R.string.keys_none);
         }
         int maxRev = -1;
         String maxRevText = null;
@@ -1277,10 +1264,10 @@ public class RupeeXMainActivity extends AppCompatActivity implements GameListAda
                 }
             }
         } catch (Exception ignored) {}
-        StringBuilder sb = new StringBuilder("Claves prod.keys: cargadas");
-        if (maxRevText != null) sb.append(" (master_key hasta _").append(maxRevText).append(')');
-        if (hasHeader) sb.append(" [header_key si]");
-        else if (maxRev >= 0) sb.append(" [sin header_key]");
+        StringBuilder sb = new StringBuilder(getString(R.string.keys_loaded));
+        if (maxRevText != null) sb.append(getString(R.string.keys_up_to_fmt, maxRevText));
+        if (hasHeader) sb.append(getString(R.string.keys_header_yes));
+        else if (maxRev >= 0) sb.append(getString(R.string.keys_header_no));
         return sb.toString();
     }
 
@@ -1296,18 +1283,20 @@ public class RupeeXMainActivity extends AppCompatActivity implements GameListAda
         String[] fonts = fontsDir.list();
         boolean fontsInstalled = fonts != null && fonts.length > 0;
         if (name == null && !fontsInstalled) {
-            return "Firmware: sin elegir (fuentes genericas)";
+            return getString(R.string.firmware_none);
         }
         StringBuilder sb = new StringBuilder("Firmware: ");
         if (name != null) {
             sb.append(name);
             java.util.regex.Matcher m = java.util.regex.Pattern
                     .compile("(\\d+)\\.(\\d+)\\.(\\d+)").matcher(name);
-            if (m.find()) sb.append(" (version ").append(m.group()).append(')');
+            if (m.find()) sb.append(getString(R.string.firmware_version_fmt, m.group()));
         } else {
-            sb.append("fuentes instaladas");
+            sb.append(getString(R.string.firmware_installed_fonts));
         }
-        sb.append(fontsInstalled ? " | fuentes instaladas" : " | fuentes sin instalar");
+        sb.append(getString(R.string.firmware_fonts_suffix_fmt,
+                getString(fontsInstalled ? R.string.firmware_installed_fonts
+                        : R.string.firmware_no_fonts)));
         return sb.toString();
     }
 

@@ -1,5 +1,7 @@
 package com.rupeex.core.fps.predictor;
 
+import android.content.Context;
+
 import com.rupeex.core.device.detector.DeviceDetector;
 import com.rupeex.core.graphics.tiers.GraphicsTier;
 import com.rupeex.R;
@@ -28,6 +30,9 @@ public class FpsPredictor {
         /** URI (SAF) tal cual la dio el escáner, para leer el archivo aunque
          *  la app no tenga acceso directo por ruta al almacenamiento. */
         public String sourceUri;
+        /** Categorias del juego segun su ficha publica (p. ej. "Accion, Aventura"),
+         *  cargadas en segundo plano para el filtro por categoria. "" si aun no. */
+        public String genre = "";
 
         /** True si la fuente es un archivo .xci/.nsp sin convertir aun. */
         public boolean isArchive() {
@@ -67,17 +72,27 @@ public class FpsPredictor {
     public Prediction predict(String gameTitle, String titleId,
                               int gameMinCpuCores, int gameMinRamMb,
                               boolean gameIsDemanding) {
+        return predict(null, gameTitle, titleId, gameMinCpuCores, gameMinRamMb, gameIsDemanding);
+    }
+
+    /** Como predict pero con los textos de descripcion en el idioma de la app (ctx). */
+    public Prediction predict(Context ctx, String gameTitle, String titleId,
+                              int gameMinCpuCores, int gameMinRamMb,
+                              boolean gameIsDemanding) {
 
         // Sin Vulkan 1.3 el host ni siquiera dibuja (vka_dev.c): el pack se crea perfecto en
         // el telefono, pero en este equipo el juego corre sin imagen. Nada de [OK] aqui.
         if (!deviceInfo.vulkan13) {
             String hint = deviceInfo.hasCustomDriver
-                    ? "Tienes un driver importado (Turnip/PanVK): activalo en Ajustes > Driver GPU y pruébalo; si tampoco dibuja, este equipo no sirve por ahora."
-                    : "Prueba en un equipo con Vulkan 1.3 o mas, o importa un driver PanVK/Turnip en Ajustes > Driver GPU.";
+                    ? txt(ctx, R.string.pred_no_vulkan_custom_hint,
+                            "Tienes un driver importado (Turnip/PanVK): activalo en Ajustes > Driver GPU y pruébalo; si tampoco dibuja, este equipo no sirve por ahora.")
+                    : txt(ctx, R.string.pred_no_vulkan_system_hint,
+                            "Prueba en un equipo con Vulkan 1.3 o mas, o importa un driver PanVK/Turnip en Ajustes > Driver GPU.");
             return new Prediction(gameTitle, titleId, GraphicsTier.LOW,
                     PerformanceLevel.MAY_STRUGGLE, 0, 0,
-                    "Este equipo tiene Vulkan " + deviceInfo.vulkanVersion
-                            + ": el juego corre pero no dibuja. " + hint);
+                    txtFmt(ctx, R.string.pred_no_vulkan_fmt,
+                            "Este equipo tiene Vulkan %1$s: el juego corre pero no dibuja. %2$s",
+                            deviceInfo.vulkanVersion, hint));
         }
 
         GraphicsTier recommended = GraphicsTier.forDevice(deviceInfo.tier);
@@ -97,36 +112,42 @@ public class FpsPredictor {
                 level = PerformanceLevel.WILL_RUN_WELL;
                 minFps = 45;
                 maxFps = 60;
-                description = "Correra bien en graficos ALTO (60 FPS objetivo)";
+                description = txt(ctx, R.string.pred_high_demanding,
+                        "Correra bien en graficos ALTO (60 FPS objetivo)");
             } else {
                 level = PerformanceLevel.WILL_RUN_WELL;
                 minFps = 55;
                 maxFps = 60;
-                description = "Correra muy bien en graficos ALTO (60 FPS estables)";
+                description = txt(ctx, R.string.pred_high_easy,
+                        "Correra muy bien en graficos ALTO (60 FPS estables)");
             }
         } else if (deviceInfo.tier == DeviceDetector.PerformanceTier.MEDIUM) {
             if (gameIsDemanding) {
                 level = PerformanceLevel.WILL_RUN_FAIR;
                 minFps = 25;
                 maxFps = 40;
-                description = "Regular en graficos MEDIO (30 FPS objetivo)";
+                description = txt(ctx, R.string.pred_fair_medium_demanding,
+                        "Regular en graficos MEDIO (30 FPS objetivo)");
             } else {
                 level = PerformanceLevel.WILL_RUN_WELL;
                 minFps = 35;
                 maxFps = 55;
-                description = "Correra bien en graficos MEDIO (45-60 FPS)";
+                description = txt(ctx, R.string.pred_good_medium,
+                        "Correra bien en graficos MEDIO (45-60 FPS)");
             }
         } else { // LOW
             if (gameIsDemanding) {
                 level = PerformanceLevel.MAY_STRUGGLE;
                 minFps = 15;
                 maxFps = 25;
-                description = "Dificil - Graficos BAJO obligatorio (20-30 FPS)";
+                description = txt(ctx, R.string.pred_hard_low,
+                        "Dificil - Graficos BAJO obligatorio (20-30 FPS)");
             } else {
                 level = PerformanceLevel.WILL_RUN_FAIR;
                 minFps = 25;
                 maxFps = 40;
-                description = "Regular en graficos BAJO (30 FPS objetivo)";
+                description = txt(ctx, R.string.pred_fair_low,
+                        "Regular en graficos BAJO (30 FPS objetivo)");
             }
         }
 
@@ -137,12 +158,26 @@ public class FpsPredictor {
      * Devuelve un indicador de texto para el nivel de rendimiento.
      */
     public static String getIndicator(PerformanceLevel level) {
+        return getIndicator(null, level);
+    }
+
+    /** Como getIndicator pero con el texto en el idioma de la app (ctx). */
+    public static String getIndicator(Context ctx, PerformanceLevel level) {
         switch (level) {
-            case WILL_RUN_WELL:  return "[OK] Correra bien";
-            case WILL_RUN_FAIR:  return "[!] Regular";
-            case MAY_STRUGGLE:   return "[X] Dificil";
-            default:             return "[?] Desconocido";
+            case WILL_RUN_WELL:  return txt(ctx, R.string.perf_indicator_good, "[OK] Correra bien");
+            case WILL_RUN_FAIR:  return txt(ctx, R.string.perf_indicator_fair, "[!] Regular");
+            case MAY_STRUGGLE:   return txt(ctx, R.string.perf_indicator_hard, "[X] Dificil");
+            default:             return txt(ctx, R.string.perf_indicator_unknown, "[?] Desconocido");
         }
+    }
+
+    private static String txt(Context ctx, int resId, String fallback) {
+        return ctx != null ? ctx.getString(resId) : fallback;
+    }
+
+    private static String txtFmt(Context ctx, int resId, String fallback, Object... args) {
+        return ctx != null ? ctx.getString(resId, args)
+                : String.format(java.util.Locale.ROOT, fallback, args);
     }
 
     /**

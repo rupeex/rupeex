@@ -3,6 +3,7 @@ package com.rupeex.core.meta;
 import android.content.Context;
 
 import com.rupeex.core.cover.CoverArt;
+import com.rupeex.core.ui.AppLang;
 
 import java.io.BufferedReader;
 import java.io.File;
@@ -10,6 +11,7 @@ import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.InputStreamReader;
 import java.io.OutputStreamWriter;
+import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
@@ -40,17 +42,25 @@ public final class GameMeta {
 
     /** Carga desde cache si existe; si no, descarga y parsea (llamar en hilo secundario). */
     public static GameMeta load(Context ctx, String cacheKey, String gameName) {
-        GameMeta cached = readCache(ctx, cacheKey);
+        String lang = AppLang.effective(ctx);
+        GameMeta cached = readCache(ctx, cacheKey, lang);
         if (cached != null && !cached.description.isEmpty()) return cached;
-        GameMeta m = fetch(gameName);
+        GameMeta m = fetch(gameName, lang);
         if (m != null) {
-            writeCache(ctx, cacheKey, m);
+            writeCache(ctx, cacheKey, lang, m);
             return m;
         }
         return cached != null ? cached : new GameMeta();
     }
 
     public static GameMeta fetch(String gameName) {
+        return fetch(gameName, "en");
+    }
+
+    /** lang: "es" traduce genero/jugadores/valoracion y la descripcion (la tienda
+     *  publica solo en ingles: se traduce con un servicio de traduccion y queda
+     *  en cache; si falla, queda la descripcion original). */
+    public static GameMeta fetch(String gameName, String lang) {
         String slug = CoverArt.slugify(gameName);
         if (slug.isEmpty()) return null;
         byte[] html = CoverArt.fetchPublic(
@@ -61,12 +71,13 @@ public final class GameMeta {
         m.title = gameName;
 
         // Genero: etiquetas del bloque "genres" de la tienda.
+        boolean es = "es".equals(lang);
         int gi = s.indexOf("\"genres\"");
         if (gi >= 0) {
             String slice = s.substring(gi, Math.min(s.length(), gi + 600));
             Matcher gm = P_GENRE_LABEL.matcher(slice);
             List<String> labels = new ArrayList<>();
-            while (gm.find() && labels.size() < 4) labels.add(translateGenre(gm.group(1)));
+            while (gm.find() && labels.size() < 4) labels.add(es ? translateGenre(gm.group(1)) : gm.group(1));
             m.genre = String.join(", ", labels);
         }
 
@@ -77,17 +88,21 @@ public final class GameMeta {
             int min = Integer.parseInt(pm.group(1));
             String maxRaw = pm.group(2);
             if ("null".equals(maxRaw) || Integer.parseInt(maxRaw) <= 1) {
-                m.players = min > 1 ? "Multijugador (" + min + ")" : "Un jugador";
+                m.players = min > 1 ? (es ? "Multijugador (" + min + ")" : "Multiplayer (" + min + ")")
+                        : (es ? "Un jugador" : "Single player");
             } else {
                 int max = Integer.parseInt(maxRaw);
                 m.players = min <= 1
-                        ? "Un jugador y multijugador (hasta " + max + ")"
-                        : "Multijugador (" + min + "-" + max + ")";
+                        ? (es ? "Un jugador y multijugador (hasta " + max + ")"
+                              : "Single and multiplayer (up to " + max + ")")
+                        : (es ? "Multijugador (" + min + "-" + max + ")"
+                              : "Multiplayer (" + min + "-" + max + ")");
             }
         }
 
         // Valoracion por edad (contenido ESRB segun la tienda).
         m.rating = firstGroup(s, "\"contentRating\"\\s*:\\s*\"([^\"]+)\"");
+        if (es) m.rating = translateRating(m.rating);
 
         // Año de salida.
         Matcher ym = Pattern.compile("\"releaseDate\"\\s*:\\s*\"(\\d{4})-(\\d{2})-(\\d{2})").matcher(s);
@@ -119,7 +134,61 @@ public final class GameMeta {
         }
         m.description = String.join(" ", paras);
         if (m.description.length() > 900) m.description = m.description.substring(0, 900).trim() + "…";
+        if (es && !m.description.isEmpty()) {
+            String translated = translateToSpanish(m.description);
+            if (translated != null && !translated.isEmpty()) m.description = translated;
+        }
         return m;
+    }
+
+    /** "Everyone 10+" -> "Todos 10+", "Teen" -> "Adolescentes", etc. */
+    private static String translateRating(String r) {
+        if (r == null || r.isEmpty()) return r;
+        String t = r.replaceFirst("(?i)^Everyone", "Todos")
+                .replaceFirst("(?i)^Teen", "Adolescentes")
+                .replaceFirst("(?i)^Mature", "Maduro")
+                .replaceFirst("(?i)^Adults only", "Solo adultos")
+                .replaceFirst("(?i)^Rating pending", "Pendiente de clasificar");
+        return t;
+    }
+
+    /**
+     * Traduce la descripcion de la tienda (solo en ingles) al español con el
+     * servicio publico MyMemory, por trozos de <=450 caracteres. Devuelve null
+     * si cualquier trozo falla: mejor la descripcion original que a medias.
+     */
+    private static String translateToSpanish(String text) {
+        try {
+            List<String> chunks = new ArrayList<>();
+            StringBuilder cur = new StringBuilder();
+            for (String w : text.split(" ")) {
+                if (cur.length() + w.length() + 1 > 450 && cur.length() > 0) {
+                    chunks.add(cur.toString());
+                    cur.setLength(0);
+                }
+                if (cur.length() > 0) cur.append(' ');
+                cur.append(w);
+            }
+            if (cur.length() > 0) chunks.add(cur.toString());
+            if (chunks.size() > 4) return null;
+            StringBuilder out = new StringBuilder();
+            for (String chunk : chunks) {
+                String url = "https://api.mymemory.translated.net/get?q="
+                        + URLEncoder.encode(chunk, "UTF-8") + "&langpair=en|es";
+                byte[] data = CoverArt.fetchPublic(url, 64 * 1024);
+                if (data == null) return null;
+                org.json.JSONObject j = new org.json.JSONObject(new String(data, StandardCharsets.UTF_8));
+                String tr = j.optJSONObject("responseData") != null
+                        ? j.optJSONObject("responseData").optString("translatedText") : "";
+                if (tr == null || tr.isEmpty() || tr.startsWith("INVALID")) return null;
+                // MyMemory devuelve a veces la misma frase si no tradujo: se acepta tal cual.
+                if (out.length() > 0) out.append(' ');
+                out.append(tr.trim());
+            }
+            return out.toString();
+        } catch (Exception e) {
+            return null;
+        }
     }
 
     private static String firstGroup(String s, String regex) {
@@ -172,15 +241,15 @@ public final class GameMeta {
 
     // ------------------------------------------------------------------ cache
 
-    private static File cacheFile(Context ctx, String key) {
+    private static File cacheFile(Context ctx, String key, String lang) {
         File dir = new File(ctx.getFilesDir(), "meta");
         if (!dir.exists()) dir.mkdirs();
-        return new File(dir, key + ".txt");
+        return new File(dir, key + "." + lang + ".txt");
     }
 
-    private static GameMeta readCache(Context ctx, String key) {
+    private static GameMeta readCache(Context ctx, String key, String lang) {
         try {
-            File f = cacheFile(ctx, key);
+            File f = cacheFile(ctx, key, lang);
             if (!f.isFile()) return null;
             GameMeta m = new GameMeta();
             List<String> lines = new ArrayList<>();
@@ -210,9 +279,9 @@ public final class GameMeta {
         }
     }
 
-    private static void writeCache(Context ctx, String key, GameMeta m) {
+    private static void writeCache(Context ctx, String key, String lang, GameMeta m) {
         try {
-            File f = cacheFile(ctx, key);
+            File f = cacheFile(ctx, key, lang);
             try (OutputStreamWriter w = new OutputStreamWriter(
                     new FileOutputStream(f), StandardCharsets.UTF_8)) {
                 writeLine(w, "description", m.description);

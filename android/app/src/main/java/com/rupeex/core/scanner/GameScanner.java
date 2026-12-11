@@ -3,7 +3,11 @@ package com.rupeex.core.scanner;
 import android.content.Context;
 import android.net.Uri;
 
+import android.content.Context;
+
 import androidx.documentfile.provider.DocumentFile;
+
+import com.rupeex.R;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -154,13 +158,25 @@ public class GameScanner {
      * Extrae un nombre legible de una ruta de juego.
      */
     public static String cleanGameName(String rawName) {
-        if (rawName == null) return "Juego desconocido";
+        return cleanGameName(null, rawName);
+    }
+
+    public static String cleanGameName(Context ctx, String rawName) {
+        if (rawName == null) return ctx != null
+                ? ctx.getString(R.string.unknown_game) : "Juego desconocido";
         // Quitar título ID si está al principio (16 caracteres hex)
         String cleaned = rawName.replaceAll("^[0-9A-Fa-f]{16}[_\\-\\s]*", "");
         // Quitar extensión .nup/.nsp/.xci si quedó
         cleaned = cleaned.replaceAll("(?i)\\.(nup|nsp|xci)$", "");
+        // Quitar grupos entre corchetes/parentesis de version o region
+        // ("Hollow Knight [v1.5.12620]" -> "Hollow Knight"): sin esto el slug
+        // de la tienda no existe y la portada nunca se descarga.
+        cleaned = cleaned.replaceAll("\\s*\\[[^\\]]*\\]", "");
+        cleaned = cleaned.replaceAll("\\s*\\((v[0-9][^)]*|upd[^)]*|update[^)]*)\\)", "");
+        cleaned = cleaned.replaceAll("(?i)\\s*-\\s*v[0-9]+(\\.[0-9]+)*\\s*$", "");
         // Reemplazar guiones bajos por espacios
         cleaned = cleaned.replace("_", " ");
-        return cleaned.trim().isEmpty() ? rawName : cleaned.trim();
+        cleaned = cleaned.replaceAll("\\s+", " ").trim();
+        return cleaned.isEmpty() ? rawName : cleaned;
     }
 }

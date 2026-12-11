@@ -31,15 +31,17 @@ import com.google.android.material.switchmaterial.SwitchMaterial;
 import com.rupeex.core.device.detector.DeviceDetector;
 import com.rupeex.core.device.detector.DeviceDetector.DeviceInfo;
 import com.rupeex.core.graphics.tiers.GraphicsTier;
+import com.rupeex.core.ui.AppLang;
 
 import com.rupeex.R;
+import com.rupeex.core.ui.WiiSound;
 
 /**
  * Ajustes de RupeeX.
  * Permite al usuario elegir: claves (prod.keys), gráficos, driver GPU,
  * controles en pantalla con transparencia y tamaño, vibración.
  */
-public class RupeeXSettingsActivity extends AppCompatActivity {
+public class RupeeXSettingsActivity extends BaseActivity {
 
     public static final String PREFS_NAME = "rupeex_settings";
     public static final String PREF_GRAPHICS = "graphics_tier";
@@ -63,6 +65,9 @@ public class RupeeXSettingsActivity extends AppCompatActivity {
     public static final String PREF_FIRMWARE_URI = "firmware_uri";
     public static final String PREF_FIRMWARE_NAME = "firmware_name";
     public static final String PREF_DIRECT_NSP = "direct_nsp";
+    /** Carpeta de juegos de la biblioteca (la misma clave que usa la pantalla principal). */
+    public static final String PREF_GAMES_FOLDER = "games_folder_uri";
+    public static final String PREF_GAMES_FOLDER_NAME = "games_folder_name";
     // Motor del juego (variables DM_* reales del host)
     public static final String PREF_FPS_CAP = "fps_cap";
     public static final String PREF_RES_SCALE = "res_scale";
@@ -71,6 +76,8 @@ public class RupeeXSettingsActivity extends AppCompatActivity {
     public static final String PREF_MOTION = "motion";
     public static final String PREF_MIX_AUDIO = "mix_audio";
     public static final String PREF_KEEP_SCREEN_ON = "keep_screen_on";
+    /** Pestana abierta de Ajustes: 0 General, 1 Carpetas y claves, 2 Graficos y rendimiento, 3 Controles. */
+    public static final String PREF_SETTINGS_TAB = "settings_tab";
 
     private DeviceInfo deviceInfo;
     private Spinner spinnerGraphics;
@@ -78,6 +85,7 @@ public class RupeeXSettingsActivity extends AppCompatActivity {
     private TextView tvGraphicsDesc;
     private TextView tvDriverDesc;
     private TextView tvDriverStatus;
+    private TextView tvDriverCurrent;
     private MaterialButton btnImportDriver;
     private TextView tvKeysStatus;
     private SwitchMaterial switchControls;
@@ -89,6 +97,7 @@ public class RupeeXSettingsActivity extends AppCompatActivity {
     private TextView tvAddonsStatus;
     private TextView tvBuildStatus;
     private TextView tvFirmwareStatus;
+    private TextView tvGamesFolderStatus;
 
     private final ActivityResultLauncher<Intent> keysPickerLauncher =
             registerForActivityResult(new ActivityResultContracts.StartActivityForResult(), result -> {
@@ -105,8 +114,8 @@ public class RupeeXSettingsActivity extends AppCompatActivity {
                                 .putString(PREF_KEYS_URI, uri.toString())
                                 .putString(PREF_KEYS_NAME, name)
                                 .apply();
-                        tvKeysStatus.setText("Claves cargadas: " + name);
-                        Toast.makeText(this, "Claves guardadas: " + name, Toast.LENGTH_SHORT).show();
+                        tvKeysStatus.setText(getString(R.string.settings_keys_loaded_fmt, name));
+                        Toast.makeText(this, getString(R.string.settings_keys_saved_fmt, name), Toast.LENGTH_SHORT).show();
                     }
                 }
             });
@@ -126,7 +135,7 @@ public class RupeeXSettingsActivity extends AppCompatActivity {
                 if (result.getResultCode() == Activity.RESULT_OK && result.getData() != null
                         && result.getData().getData() != null) {
                     handleFolderPick(result.getData().getData(), PREF_ADDONS_URI, PREF_ADDONS_NAME,
-                            tvAddonsStatus, "Add-ons: ");
+                            tvAddonsStatus, getString(R.string.folder_status_fmt, getString(R.string.settings_addons_short), ""));
                 }
             });
 
@@ -135,7 +144,7 @@ public class RupeeXSettingsActivity extends AppCompatActivity {
                 if (result.getResultCode() == Activity.RESULT_OK && result.getData() != null
                         && result.getData().getData() != null) {
                     handleFolderPick(result.getData().getData(), PREF_BUILD_URI, PREF_BUILD_NAME,
-                            tvBuildStatus, "Packs en: ");
+                            tvBuildStatus, getString(R.string.folder_status_fmt, "Packs", ""));
                 }
             });
 
@@ -144,8 +153,18 @@ public class RupeeXSettingsActivity extends AppCompatActivity {
                 if (result.getResultCode() == Activity.RESULT_OK && result.getData() != null
                         && result.getData().getData() != null) {
                     handleFolderPick(result.getData().getData(), PREF_FIRMWARE_URI, PREF_FIRMWARE_NAME,
-                            tvFirmwareStatus, "Firmware: ");
+                            tvFirmwareStatus, getString(R.string.folder_status_fmt, "Firmware", ""));
                     extractFirmwareFonts(result.getData().getData());
+                }
+            });
+
+    private final ActivityResultLauncher<Intent> gamesFolderPickerLauncher =
+            registerForActivityResult(new ActivityResultContracts.StartActivityForResult(), result -> {
+                if (result.getResultCode() == Activity.RESULT_OK && result.getData() != null
+                        && result.getData().getData() != null) {
+                    handleFolderPick(result.getData().getData(), PREF_GAMES_FOLDER,
+                            PREF_GAMES_FOLDER_NAME, tvGamesFolderStatus,
+                            getString(R.string.settings_games_folder_title) + ": ");
                 }
             });
 
@@ -161,6 +180,8 @@ public class RupeeXSettingsActivity extends AppCompatActivity {
 
         SharedPreferences prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
 
+        setupSettingsTabs(prefs);
+
         // Detectar dispositivo
         DeviceDetector detector = new DeviceDetector(this);
         deviceInfo = detector.detect();
@@ -169,7 +190,7 @@ public class RupeeXSettingsActivity extends AppCompatActivity {
         tvKeysStatus = findViewById(R.id.tv_keys_status);
         String savedKeysName = prefs.getString(PREF_KEYS_NAME, null);
         if (savedKeysName != null) {
-            tvKeysStatus.setText("Claves cargadas: " + savedKeysName);
+            tvKeysStatus.setText(getString(R.string.settings_keys_loaded_fmt, savedKeysName));
         }
 
         MaterialButton btnSelectKeys = findViewById(R.id.btn_select_keys);
@@ -180,9 +201,9 @@ public class RupeeXSettingsActivity extends AppCompatActivity {
         tvGraphicsDesc = findViewById(R.id.tv_graphics_desc);
 
         String[] graphicsOptions = {
-                GraphicsTier.LOW.displayName + " (recomendado para máximo FPS)",
-                GraphicsTier.MEDIUM.displayName,
-                GraphicsTier.HIGH.displayName + " (solo dispositivos potentes)"
+                getString(R.string.graphics_low) + getString(R.string.graphics_recommended_suffix),
+                getString(R.string.graphics_medium),
+                getString(R.string.graphics_high) + getString(R.string.graphics_powerful_suffix)
         };
         ArrayAdapter<String> graphicsAdapter = new ArrayAdapter<>(this,
                 android.R.layout.simple_spinner_item, graphicsOptions);
@@ -219,16 +240,16 @@ public class RupeeXSettingsActivity extends AppCompatActivity {
         Spinner spinnerDefaultTab = findViewById(R.id.spinner_default_tab);
         TextView tvDefaultTabDesc = findViewById(R.id.tv_default_tab_desc);
         String[] tabOptions = {
-                "Correrá bien (packs listos)",
-                "Regular (packs listos)",
-                "Difícil / no corre (packs listos)",
-                "XCI / NSP (archivos por convertir)"
+                getString(R.string.filter_long_good),
+                getString(R.string.filter_long_fair),
+                getString(R.string.filter_long_bad),
+                getString(R.string.filter_long_archive)
         };
         String[] tabDescs = {
-                "Correrá bien: packs listos que tu teléfono moverá con fluidez.",
-                "Regular: packs listos que correrán aceptables en tu teléfono.",
-                "Difícil / no corre: packs listos exigentes para tu teléfono.",
-                "XCI / NSP: tus archivos originales; toca uno para crear su pack."
+                getString(R.string.tab_desc_good),
+                getString(R.string.tab_desc_fair),
+                getString(R.string.tab_desc_bad),
+                getString(R.string.tab_desc_archive)
         };
         ArrayAdapter<String> tabAdapter = new ArrayAdapter<>(this,
                 android.R.layout.simple_spinner_item, tabOptions);
@@ -247,16 +268,46 @@ public class RupeeXSettingsActivity extends AppCompatActivity {
             @Override public void onNothingSelected(android.widget.AdapterView<?> parent) {}
         });
 
+        // --- IDIOMA ---
+        Spinner spinnerLanguage = findViewById(R.id.spinner_language);
+        String[] langOptions = {
+                getString(R.string.settings_lang_system),
+                getString(R.string.settings_lang_es),
+                getString(R.string.settings_lang_en)
+        };
+        String[] langValues = {"system", "es", "en"};
+        ArrayAdapter<String> langAdapter = new ArrayAdapter<>(this,
+                android.R.layout.simple_spinner_item, langOptions);
+        langAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        spinnerLanguage.setAdapter(langAdapter);
+        String savedLang = AppLang.selected(this);
+        int langIndex = 0;
+        for (int i = 0; i < langValues.length; i++) if (langValues[i].equals(savedLang)) langIndex = i;
+        spinnerLanguage.setSelection(langIndex);
+        spinnerLanguage.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener() {
+            @Override
+            public void onItemSelected(android.widget.AdapterView<?> parent, android.view.View view, int position, long id) {
+                String v = langValues[position];
+                if (v.equals(AppLang.selected(RupeeXSettingsActivity.this))) return;
+                getSharedPreferences(PREFS_NAME, MODE_PRIVATE).edit()
+                        .putString(AppLang.PREF_LANGUAGE, v).apply();
+                AppLang.applyDefault(RupeeXSettingsActivity.this);
+                recreate();
+            }
+            @Override public void onNothingSelected(android.widget.AdapterView<?> parent) {}
+        });
+
         // --- DRIVER GPU ---
         spinnerDriver = findViewById(R.id.spinner_driver);
         tvDriverDesc = findViewById(R.id.tv_driver_desc);
         tvDriverStatus = findViewById(R.id.tv_driver_status);
+        tvDriverCurrent = findViewById(R.id.tv_driver_current);
         btnImportDriver = findViewById(R.id.btn_import_driver);
         btnImportDriver.setOnClickListener(v -> openDriverPicker());
 
         String[] driverOptions = {
-                "Sistema (recomendado)",
-                "Driver importado (Turnip / PanVK)"
+                getString(R.string.settings_driver_system_opt),
+                getString(R.string.settings_driver_custom_opt)
         };
         ArrayAdapter<String> driverAdapter = new ArrayAdapter<>(this,
                 android.R.layout.simple_spinner_item, driverOptions);
@@ -283,12 +334,28 @@ public class RupeeXSettingsActivity extends AppCompatActivity {
 
         // --- INFO DEL DISPOSITIVO ---
         TextView tvInfo = findViewById(R.id.tv_device_info);
-        tvInfo.setText("Dispositivo: " + deviceInfo.manufacturer + " " + deviceInfo.model + "\n" +
-                "Procesador: " + deviceInfo.cpuArchitecture + " (" + deviceInfo.cpuCores + " cores)\n" +
-                "GPU: " + deviceInfo.gpu + "\n" +
-                "RAM: " + deviceInfo.ramTotalMb + " MB\n" +
-                "Vulkan: " + deviceInfo.vulkanVersion + "\n" +
-                "Nivel detectado: " + deviceInfo.tier);
+        tvInfo.setText(getString(R.string.device_card_fmt,
+                deviceInfo.manufacturer, deviceInfo.model,
+                deviceInfo.cpuArchitecture, deviceInfo.cpuCores,
+                deviceInfo.gpu, deviceInfo.ramTotalMb,
+                deviceInfo.vulkanVersion, deviceInfo.tier,
+                getString(R.string.graphics_low)));
+
+        MaterialButton btnShareInfo = findViewById(R.id.btn_share_device_info);
+        if (btnShareInfo != null) {
+            btnShareInfo.setOnClickListener(v -> {
+                WiiSound.click(this);
+                String text = tvInfo.getText().toString();
+                Intent share = new Intent(Intent.ACTION_SEND);
+                share.setType("text/plain");
+                share.putExtra(Intent.EXTRA_TEXT, text);
+                try {
+                    startActivity(Intent.createChooser(share, getString(R.string.settings_share_device_info)));
+                } catch (Exception e) {
+                    Toast.makeText(this, getString(R.string.donate_paypal_open_failed), Toast.LENGTH_SHORT).show();
+                }
+            });
+        }
 
         // --- CONTROLES EN PANTALLA ---
         switchControls = findViewById(R.id.switch_on_screen_controls);
@@ -331,11 +398,16 @@ public class RupeeXSettingsActivity extends AppCompatActivity {
         tvFirmwareStatus = findViewById(R.id.tv_firmware_status);
 
         String addonsName = prefs.getString(PREF_ADDONS_NAME, null);
-        if (addonsName != null) tvAddonsStatus.setText("Add-ons: " + addonsName);
+        if (addonsName != null) tvAddonsStatus.setText(getString(R.string.folder_status_fmt, getString(R.string.settings_addons_short), addonsName));
         String buildName = prefs.getString(PREF_BUILD_NAME, null);
-        if (buildName != null) tvBuildStatus.setText("Packs en: " + buildName);
+        if (buildName != null) tvBuildStatus.setText(getString(R.string.folder_status_fmt, "Packs", buildName));
         String firmwareName = prefs.getString(PREF_FIRMWARE_NAME, null);
-        if (firmwareName != null) tvFirmwareStatus.setText("Firmware: " + firmwareName);
+        if (firmwareName != null) tvFirmwareStatus.setText(getString(R.string.folder_status_fmt, "Firmware", firmwareName));
+
+        // Carpeta de juegos de la biblioteca (la principal la pide solo sin carpeta).
+        tvGamesFolderStatus = findViewById(R.id.tv_games_folder_status);
+        updateGamesFolderStatus(prefs);
+        findViewById(R.id.btn_select_games_folder).setOnClickListener(v -> openFolderPicker(gamesFolderPickerLauncher));
 
         findViewById(R.id.btn_select_addons).setOnClickListener(v -> openFolderPicker(addonsPickerLauncher));
         findViewById(R.id.btn_select_build).setOnClickListener(v -> openFolderPicker(buildPickerLauncher));
@@ -348,7 +420,8 @@ public class RupeeXSettingsActivity extends AppCompatActivity {
 
         // --- MOTOR DEL JUEGO ---
         Spinner spinnerFpsCap = findViewById(R.id.spinner_fps_cap);
-        String[] fpsOptions = {"Automatico (limite del juego)", "30 FPS", "45 FPS", "60 FPS"};
+        String[] fpsOptions = {getString(R.string.fps_auto), getString(R.string.fps_fmt, 30),
+                getString(R.string.fps_fmt, 45), getString(R.string.fps_fmt, 60)};
         ArrayAdapter<String> fpsAdapter = new ArrayAdapter<>(this,
                 android.R.layout.simple_spinner_item, fpsOptions);
         fpsAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
@@ -367,8 +440,10 @@ public class RupeeXSettingsActivity extends AppCompatActivity {
         });
 
         Spinner spinnerResScale = findViewById(R.id.spinner_res_scale);
-        String[] resOptions = {"Automatico (segun graficos)", "0.5x (muy ligero)", "0.75x",
-                "1x (tamano del juego)", "1.25x", "1.5x", "2x (muy pesado)"};
+        String[] resOptions = {getString(R.string.res_auto),
+                "0.5x (" + getString(R.string.res_very_light) + ")", "0.75x",
+                "1x (" + getString(R.string.res_game_size) + ")", "1.25x", "1.5x",
+                "2x (" + getString(R.string.res_heavy) + ")"};
         String[] resValues = {"auto", "0.5", "0.75", "1", "1.25", "1.5", "2"};
         ArrayAdapter<String> resAdapter = new ArrayAdapter<>(this,
                 android.R.layout.simple_spinner_item, resOptions);
@@ -417,6 +492,77 @@ public class RupeeXSettingsActivity extends AppCompatActivity {
                 prefs.edit().putBoolean(PREF_KEEP_SCREEN_ON, isChecked).apply());
     }
 
+    /**
+     * Ajustes por pestanas en vez de una lista interminable:
+     * General (idioma, pestaña inicial, info y acerca de),
+     * Carpetas y claves (prod.keys, carpeta de juegos XCI/NSP, add-ons, packs, firmware),
+     * Graficos y rendimiento (nivel grafico, driver GPU, motor del juego, rendimiento),
+     * Controles (pantalla, sticks y opciones de juego).
+     * Solo cambia la visibilidad de los paneles; todos los controles conservan sus ids.
+     */
+    private void setupSettingsTabs(SharedPreferences prefs) {
+        final android.view.View[] panels = {
+                findViewById(R.id.panel_general),
+                findViewById(R.id.panel_folders),
+                findViewById(R.id.panel_graphics),
+                findViewById(R.id.panel_controls)};
+        final MaterialButton[] tabs = {
+                findViewById(R.id.btn_settings_tab_general),
+                findViewById(R.id.btn_settings_tab_folders),
+                findViewById(R.id.btn_settings_tab_graphics),
+                findViewById(R.id.btn_settings_tab_controls)};
+        int saved = prefs.getInt(PREF_SETTINGS_TAB, 0);
+        if (saved < 0 || saved > 3) saved = 0;
+        final int[] current = {saved};
+        java.util.function.IntConsumer show = tab -> {
+            current[0] = tab;
+            prefs.edit().putInt(PREF_SETTINGS_TAB, tab).apply();
+            for (int i = 0; i < panels.length; i++) {
+                if (panels[i] != null) panels[i].setVisibility(i == tab
+                        ? android.view.View.VISIBLE : android.view.View.GONE);
+            }
+            for (int i = 0; i < tabs.length; i++) {
+                MaterialButton b = tabs[i];
+                if (b == null) continue;
+                if (i == tab) {
+                    // Canal Wii activo: fondo burbuja azul (wii_channel) con icono/texto blanco, sin borde.
+                    b.setBackgroundResource(R.drawable.wii_channel);
+                    b.setBackgroundTintList(android.content.res.ColorStateList.valueOf(0xFF0096D6));
+                    b.setTextColor(0xFFFFFFFF);
+                    tintTabIcon(b, 0xFFFFFFFF);
+                    b.setStrokeColor(android.content.res.ColorStateList.valueOf(0xFF0096D6));
+                    b.setStrokeWidth(0);
+                } else {
+                    // Canal inactivo: wii_channel con tint blanco, texto/icono azules, borde celeste.
+                    b.setBackgroundResource(R.drawable.wii_channel);
+                    b.setBackgroundTintList(android.content.res.ColorStateList.valueOf(0xFFFFFFFF));
+                    b.setTextColor(0xFF0073A8);
+                    tintTabIcon(b, 0xFF0073A8);
+                    b.setStrokeColor(android.content.res.ColorStateList.valueOf(0xFF0073A8));
+                    b.setStrokeWidth(2);
+                }
+            }
+        };
+        for (int i = 0; i < tabs.length; i++) {
+            if (tabs[i] == null) continue;
+            final int t = i;
+            tabs[i].setOnClickListener(v -> {
+                WiiSound.click(this);
+                show.accept(t);
+            });
+        }
+        show.accept(saved);
+    }
+
+    /** Tinta el icono del boton de pestana (blanco en activo, azul en reposo). */
+    private static void tintTabIcon(MaterialButton b, int color) {
+        android.graphics.drawable.Drawable icon = b.getIcon();
+        if (icon == null) return;
+        icon = icon.mutate();
+        androidx.core.graphics.drawable.DrawableCompat.setTint(icon, color);
+        b.setIcon(icon);
+    }
+
     /** Claves copiadas dentro de la app (files/keys/prod.keys), como el launcher original. */
     public static java.io.File internalKeysFile(android.content.Context context) {
         return new java.io.File(new java.io.File(context.getFilesDir(), "keys"), "prod.keys");
@@ -448,8 +594,7 @@ public class RupeeXSettingsActivity extends AppCompatActivity {
             if (!valid) {
                 dest.delete();
                 runOnUiThread(() -> Toast.makeText(this,
-                        "Ese archivo no es un prod.keys valido (no trae header_key). "
-                        + "Elige el archivo prod.keys, no el .zip que lo contiene.",
+                        getString(R.string.keys_invalid),
                         Toast.LENGTH_LONG).show());
             }
         } catch (Exception ignored) {
@@ -481,12 +626,12 @@ public class RupeeXSettingsActivity extends AppCompatActivity {
                 outDir.mkdirs();
                 int r = com.rupeex.core.pack.PackBuilder.firmwareFonts(posix, outDir.getAbsolutePath());
                 if (r == 0 && new File(outDir, "standard.ttf").isFile()) {
-                    msg = "Fuentes del firmware instaladas";
+                    msg = getString(R.string.firmware_fonts_ok);
                 } else {
-                    msg = "No se pudieron leer las fuentes de esa carpeta de firmware";
+                    msg = getString(R.string.firmware_fonts_fail);
                 }
             } catch (Throwable e) {
-                msg = "No se pudieron leer las fuentes de esa carpeta de firmware";
+                msg = getString(R.string.firmware_fonts_fail);
             }
             final String m = msg;
             runOnUiThread(() -> Toast.makeText(this, m, Toast.LENGTH_LONG).show());
@@ -505,10 +650,26 @@ public class RupeeXSettingsActivity extends AppCompatActivity {
         Toast.makeText(this, prefix + name, Toast.LENGTH_SHORT).show();
     }
 
+    private void updateGamesFolderStatus(SharedPreferences prefs) {
+        if (tvGamesFolderStatus == null) return;
+        String name = prefs.getString(PREF_GAMES_FOLDER_NAME, null);
+        String uri = prefs.getString(PREF_GAMES_FOLDER, null);
+        if (name != null) {
+            tvGamesFolderStatus.setText(getString(R.string.folder_status_fmt,
+                    getString(R.string.settings_games_folder_title), name));
+        } else if (uri != null) {
+            String seg = Uri.parse(uri).getLastPathSegment();
+            tvGamesFolderStatus.setText(getString(R.string.folder_status_fmt,
+                    getString(R.string.settings_games_folder_title), seg != null ? seg : uri));
+        } else {
+            tvGamesFolderStatus.setText(getString(R.string.settings_no_games_folder));
+        }
+    }
+
     private String sizeLabel(float v) {
-        if (v < 0.33f) return "Pequeño";
-        if (v < 0.66f) return "Tamaño normal";
-        return "Grande";
+        if (v < 0.33f) return getString(R.string.size_small);
+        if (v < 0.66f) return getString(R.string.size_normal);
+        return getString(R.string.size_big);
     }
 
     private void openKeysPicker() {
@@ -538,18 +699,17 @@ public class RupeeXSettingsActivity extends AppCompatActivity {
 
     private void updateGraphicsDesc(int position) {
         switch (position) {
-            case 0: tvGraphicsDesc.setText("Bajo: 720p, sin AA, 30-60 FPS estables (recomendado)"); break;
-            case 1: tvGraphicsDesc.setText("Medio: 1080p, AA basico, 30-45 FPS"); break;
-            case 2: tvGraphicsDesc.setText("Alto: 1440p, AA completo, solo dispositivos gama alta"); break;
+            case 0: tvGraphicsDesc.setText(getString(R.string.graphics_desc_low)); break;
+            case 1: tvGraphicsDesc.setText(getString(R.string.graphics_desc_medium)); break;
+            case 2: tvGraphicsDesc.setText(getString(R.string.graphics_desc_high)); break;
         }
     }
 
     private void updateDriverDesc(int position) {
         if (position == 1) {
-            tvDriverDesc.setText("Driver importado: Turnip en Adreno o PanVK en Mali, desde el ZIP de abajo. "
-                    + "Es la via para equipos cuyo driver de fabrica no llega a Vulkan 1.3 (el juego correria sin imagen).");
+            tvDriverDesc.setText(getString(R.string.settings_driver_custom_desc));
         } else {
-            tvDriverDesc.setText("Sistema: usa el driver Vulkan del fabricante.");
+            tvDriverDesc.setText(getString(R.string.settings_driver_system_desc));
         }
     }
 
@@ -573,12 +733,20 @@ public class RupeeXSettingsActivity extends AppCompatActivity {
 
     private void updateDriverStatus() {
         File dir = installedCustomDriverDir();
-        if (dir == null) {
-            tvDriverStatus.setText("Sin driver importado: instala un ZIP de PanVK (Mali) o Turnip (Adreno).");
+        SharedPreferences prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
+        String savedDriver = prefs.getString(PREF_DRIVER, "system");
+        boolean hasCustom = dir != null;
+        if (!hasCustom || "system".equals(savedDriver)) {
+            tvDriverStatus.setText(getString(R.string.settings_driver_none_status));
+            if (tvDriverCurrent != null)
+                tvDriverCurrent.setText(getString(R.string.settings_driver_current_system));
         } else {
-            String name = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
-                    .getString(PREF_CUSTOM_DRIVER_NAME, null);
-            tvDriverStatus.setText("Driver instalado: " + (name != null ? name : dir.getName()));
+            String name = prefs.getString(PREF_CUSTOM_DRIVER_NAME, null);
+            tvDriverStatus.setText(getString(R.string.settings_driver_installed_fmt,
+                    name != null ? name : dir.getName()));
+            if (tvDriverCurrent != null)
+                tvDriverCurrent.setText(getString(R.string.settings_driver_current_custom,
+                        name != null ? name : dir.getName()));
         }
     }
 
@@ -588,9 +756,11 @@ public class RupeeXSettingsActivity extends AppCompatActivity {
      * valido no se toca el driver anterior.
      */
     private void importDriverZip(Uri uri) {
+        final String origBtnText = btnImportDriver != null
+                ? btnImportDriver.getText().toString() : "";
         if (btnImportDriver != null) {
             btnImportDriver.setEnabled(false);
-            btnImportDriver.setText("Instalando driver...");
+            btnImportDriver.setText(getString(R.string.settings_driver_installing));
         }
         new Thread(() -> {
             String error = null;
@@ -664,7 +834,7 @@ public class RupeeXSettingsActivity extends AppCompatActivity {
             runOnUiThread(() -> {
                 if (btnImportDriver != null) {
                     btnImportDriver.setEnabled(true);
-                    btnImportDriver.setText("Instalar driver desde un ZIP (PanVK / Turnip)");
+                    btnImportDriver.setText(origBtnText);
                 }
                 if (err == null && fdir != null) {
                     getSharedPreferences(PREFS_NAME, MODE_PRIVATE).edit()
@@ -674,9 +844,9 @@ public class RupeeXSettingsActivity extends AppCompatActivity {
                             .apply();
                     if (spinnerDriver != null) spinnerDriver.setSelection(1);
                     updateDriverStatus();
-                    Toast.makeText(this, "Driver instalado: " + dname, Toast.LENGTH_LONG).show();
+                    Toast.makeText(this, getString(R.string.settings_driver_installed_fmt, dname), Toast.LENGTH_LONG).show();
                 } else {
-                    Toast.makeText(this, "Driver no instalado: " + err, Toast.LENGTH_LONG).show();
+                    Toast.makeText(this, getString(R.string.driver_failed_fmt, err), Toast.LENGTH_LONG).show();
                 }
             });
         }).start();

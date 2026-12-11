@@ -5,10 +5,10 @@
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@drawable/wii_bg"
+    android:background="@drawable/wii_menu_bg"
     tools:context=".RupeeXMainActivity">
 
-    <!-- Header estilo menu de consola: barra blanca, titulo azul y reloj a la derecha -->
+    <!-- Header estilo Wii: barra superior blanca con titulo y botones -->
     <FrameLayout
         android:id="@+id/ll_header"
         android:layout_width="match_parent"
@@ -20,86 +20,29 @@
             android:layout_width="match_parent"
             android:layout_height="?attr/actionBarSize"
             android:background="@color/rupeex_white"
+            android:elevation="4dp"
             app:title="RupeeX"
             app:titleTextColor="@color/wii_blue_dark"
+            app:titleTextAppearance="@style/WiiTitle"
             app:menu="@menu/menu_main" />
-
-        <TextView
-            android:id="@+id/tv_clock"
-            android:layout_width="wrap_content"
-            android:layout_height="match_parent"
-            android:layout_gravity="end|center_vertical"
-            android:layout_marginEnd="58dp"
-            android:gravity="center_vertical"
-            android:text="--:--"
-            android:textColor="@color/wii_blue_dark"
-            android:textSize="16sp"
-            android:textStyle="bold" />
 
     </FrameLayout>
 
-    <!-- Indicador del dispositivo detectado con botón de compartir -->
-    <LinearLayout
-        android:id="@+id/ll_device_card"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_margin="16dp"
-        android:orientation="horizontal"
-        app:layout_constraintTop_toBottomOf="@id/ll_header">
-
-        <TextView
-            android:id="@+id/tv_device_info"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:padding="12dp"
-            android:background="@drawable/bg_device_card"
-            android:text="Detectando dispositivo..."
-            android:textColor="@color/rupeex_text_primary"
-            android:textSize="13sp" />
-
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/btn_share_device"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="8dp"
-            android:padding="8dp"
-            android:text="Compartir"
-            android:textSize="12sp"
-            app:icon="@drawable/ic_share"
-            app:iconSize="16dp"
-            app:cornerRadius="10dp"
-            app:backgroundTint="@color/rupeex_accent" />
-
-    </LinearLayout>
-
-    <!-- Botón para elegir carpeta de juegos -->
+    <!-- Botón para elegir carpeta de juegos: solo visible sin carpeta elegida
+         (despues se cambia desde Ajustes > Carpeta de juegos) -->
     <com.google.android.material.button.MaterialButton
         android:id="@+id/btn_choose_folder"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginStart="16dp"
         android:layout_marginEnd="16dp"
-        android:layout_marginTop="8dp"
-        android:text="Elegir carpeta de juegos"
+        android:layout_marginTop="16dp"
+        android:visibility="gone"
+        android:text="@string/ui_elegir_carpeta_de_juegos"
         android:textSize="14sp"
         app:cornerRadius="12dp"
         app:backgroundTint="@color/rupeex_primary"
-        app:layout_constraintTop_toBottomOf="@id/ll_device_card" />
-
-    <!-- Crear pack desde un archivo suelto (NSP/XCI descargado/copiado por el usuario) -->
-    <com.google.android.material.button.MaterialButton
-        android:id="@+id/btn_create_from_file"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginStart="16dp"
-        android:layout_marginEnd="16dp"
-        android:layout_marginTop="8dp"
-        android:text="Crear pack desde un archivo"
-        android:textSize="14sp"
-        app:cornerRadius="12dp"
-        app:backgroundTint="@color/rupeex_accent"
-        app:layout_constraintTop_toBottomOf="@id/btn_choose_folder" />
+        app:layout_constraintTop_toBottomOf="@id/ll_header" />
 
     <!-- Subtítulo de la lista -->
     <TextView
@@ -108,11 +51,11 @@
         android:layout_height="wrap_content"
         android:layout_marginStart="16dp"
         android:layout_marginTop="16dp"
-        android:text="Tu biblioteca de juegos"
+        android:text="@string/ui_tu_biblioteca_de_juegos"
         android:textColor="@color/wii_blue_dark"
         android:textSize="18sp"
         android:textStyle="bold"
-        app:layout_constraintTop_toBottomOf="@id/btn_create_from_file" />
+        app:layout_constraintTop_toBottomOf="@id/btn_choose_folder" />
 
     <TextView
         android:id="@+id/tv_library_hint"
@@ -121,7 +64,7 @@
         android:layout_marginStart="16dp"
         android:layout_marginEnd="16dp"
         android:layout_marginTop="2dp"
-        android:text="Toca un juego: Jugar si esta listo, o Crear pack si falta"
+        android:text="@string/ui_toca_un_juego_jugar_si_esta_listo_o_crear_pa"
         android:textColor="#6B7280"
         android:textSize="12sp"
         app:layout_constraintTop_toBottomOf="@id/tv_library_title" />
@@ -149,7 +92,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginEnd="8dp"
-                android:text="Correrá bien"
+                android:text="@string/ui_correra_bien"
                 android:textSize="12sp"
                 app:cornerRadius="18dp" />
 
@@ -159,7 +102,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginEnd="8dp"
-                android:text="Regular"
+                android:text="@string/ui_regular"
                 android:textSize="12sp"
                 app:cornerRadius="18dp" />
 
@@ -169,7 +112,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginEnd="8dp"
-                android:text="Difícil / no corre"
+                android:text="@string/ui_dificil_no_corre"
                 android:textSize="12sp"
                 app:cornerRadius="18dp" />
 
@@ -178,7 +121,7 @@
                 style="@style/Widget.MaterialComponents.Button.OutlinedButton"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="XCI / NSP"
+                android:text="@string/ui_xci_nsp"
                 android:textSize="12sp"
                 app:cornerRadius="18dp" />
 
@@ -191,72 +134,46 @@
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_margin="16dp"
+        android:paddingBottom="92dp"
         android:clipToPadding="false"
         android:overScrollMode="never"
         app:layout_constraintTop_toBottomOf="@id/tab_scroll"
-        app:layout_constraintBottom_toTopOf="@id/bar_bottom"
+        app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintLeft_toLeftOf="parent"
         app:layout_constraintRight_toRightOf="parent"
         tools:listitem="@layout/item_game" />
 
-    <!-- Barra inferior estilo consola: Ajustes siempre visible, filtro de la
-         biblioteca, cambio de vista (lista/cuadrícula) y donaciones. -->
-    <LinearLayout
-        android:id="@+id/bar_bottom"
-        android:layout_width="match_parent"
-        android:layout_height="64dp"
-        android:background="#3A4048"
-        android:gravity="center_vertical"
-        android:orientation="horizontal"
-        android:paddingStart="8dp"
-        android:paddingEnd="8dp"
+    <!-- Botones flotantes estilo Wii (burbujas sobre la lista, sin barra):
+         filtro y vista como dos circulos azules abajo a la derecha, con sombra.
+         Ajustes y Donar viven arriba con sus iconos (tuerca y corazon). -->
+    <ImageButton
+        android:id="@+id/btn_bar_view"
+        android:layout_width="56dp"
+        android:layout_height="56dp"
+        android:layout_marginEnd="16dp"
+        android:layout_marginBottom="20dp"
+        android:elevation="6dp"
+        android:background="@drawable/wii_fab_blue"
+        android:contentDescription="@string/ui_vista_lista"
+        android:padding="14dp"
+        android:src="@drawable/ic_view_list"
+        android:tint="@color/rupeex_white"
         app:layout_constraintBottom_toBottomOf="parent"
-        app:layout_constraintLeft_toLeftOf="parent"
-        app:layout_constraintRight_toRightOf="parent">
+        app:layout_constraintRight_toRightOf="parent" />
 
-        <Button
-            android:id="@+id/btn_bar_settings"
-            android:layout_width="0dp"
-            android:layout_height="44dp"
-            android:layout_weight="1"
-            android:layout_marginEnd="6dp"
-            android:background="@drawable/wii_btn_blue"
-            android:text="Ajustes"
-            android:textColor="@color/rupeex_white"
-            android:textSize="14sp"/>
-
-        <Button
-            android:id="@+id/btn_bar_filter"
-            android:layout_width="0dp"
-            android:layout_height="44dp"
-            android:layout_weight="1.4"
-            android:layout_marginEnd="6dp"
-            android:background="@drawable/wii_btn_blue"
-            android:text="Filtro"
-            android:textColor="@color/rupeex_white"
-            android:textSize="13sp"/>
-
-        <Button
-            android:id="@+id/btn_bar_view"
-            android:layout_width="0dp"
-            android:layout_height="44dp"
-            android:layout_weight="1.2"
-            android:layout_marginEnd="6dp"
-            android:background="@drawable/wii_btn_blue"
-            android:text="Vista: Lista"
-            android:textColor="@color/rupeex_white"
-            android:textSize="13sp"/>
-
-        <Button
-            android:id="@+id/btn_bar_donate"
-            android:layout_width="0dp"
-            android:layout_height="44dp"
-            android:layout_weight="1"
-            android:background="@drawable/wii_btn_blue"
-            android:text="Donar"
-            android:textColor="@color/rupeex_white"
-            android:textSize="14sp"/>
-
-    </LinearLayout>
+    <ImageButton
+        android:id="@+id/btn_bar_filter"
+        android:layout_width="56dp"
+        android:layout_height="56dp"
+        android:layout_marginEnd="12dp"
+        android:layout_marginBottom="20dp"
+        android:elevation="6dp"
+        android:background="@drawable/wii_fab_blue"
+        android:contentDescription="@string/ui_filtro"
+        android:padding="14dp"
+        android:src="@drawable/ic_filter"
+        android:tint="@color/rupeex_white"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintRight_toLeftOf="@id/btn_bar_view" />
 
 </androidx.constraintlayout.widget.ConstraintLayout>

@@ -42,7 +42,7 @@ import dev.nxnative.android.Native;
  * El juego real necesita su pack preparado (profile.bin + shaders del
  * host); si el dump no lo tiene, se avisa en pantalla sin cerrar la app.
  */
-public class GameActivity extends AppCompatActivity {
+public class GameActivity extends BaseActivity {
 
     // Bits de boton del host (dm/host/dm_input.h, orden NpadButton)
     private static final long BTN_A = 1L << 0, BTN_B = 1L << 1, BTN_X = 1L << 2, BTN_Y = 1L << 3;
@@ -316,7 +316,7 @@ public class GameActivity extends AppCompatActivity {
         if (hostStarted) return;
 
         if (gamePath == null || gamePath.isEmpty()) {
-            showStatus("Sin juego seleccionado.\nElige tu carpeta de juegos en la pantalla principal y toca un juego real.");
+            showStatus(getString(com.rupeex.R.string.game_no_selection));
             return;
         }
 
@@ -326,14 +326,9 @@ public class GameActivity extends AppCompatActivity {
         if (profileBin == null) {
             String ln = gamePath.toLowerCase(java.util.Locale.ROOT);
             if (ln.endsWith(".nsp") || ln.endsWith(".xci") || ln.endsWith(".nsz") || ln.endsWith(".xcz")) {
-                showStatus("Este es tu archivo del juego, aun sin compilar.\n"
-                        + "Vuelve a la biblioteca y pulsa \"Crear pack\": RupeeX lo compila "
-                        + "en el telefono (con tus prod.keys) y lo deja listo para jugar.");
+                showStatus(getString(com.rupeex.R.string.game_archive_not_compiled));
             } else {
-                showStatus("Falta crear el pack de este juego.\n"
-                        + "Vuelve a la biblioteca y pulsa \"Crear pack\": se baja el perfil oficial "
-                        + "de RupeeX y se generan en este telefono los modulos y los shaders de tu copia."
-                        + "\nEl log queda en rupeex-host.log");
+                showStatus(getString(com.rupeex.R.string.game_pack_missing));
             }
             return;
         }
@@ -373,12 +368,14 @@ public class GameActivity extends AppCompatActivity {
             Native.load();
             hostLoaded = true;
         } catch (Throwable e) {
-            showStatus("No se pudieron cargar las librerias del host:\n" + e.getMessage());
+            showStatus(getString(com.rupeex.R.string.game_host_libs_fail_fmt,
+                    e.getMessage() != null ? e.getMessage() : ""));
             return;
         }
 
         hostStarted = true;
-        showStatus("Iniciando " + (gameName != null ? gameName : "juego") + "...");
+        showStatus(getString(com.rupeex.R.string.starting_game_fmt,
+                gameName != null ? gameName : getString(com.rupeex.R.string.game_fallback_name)));
 
         SharedPreferences prefs = getSharedPreferences(RupeeXSettingsActivity.PREFS_NAME, MODE_PRIVATE);
         String driver = prefs.getString(RupeeXSettingsActivity.PREF_DRIVER, "system");
@@ -499,7 +496,7 @@ public class GameActivity extends AppCompatActivity {
                 Native.start(args, env, logPath, cwd);
                 runOnUiThread(() -> tvStatus.setVisibility(View.GONE));
             } catch (Throwable e) {
-                runOnUiThread(() -> showStatus("El host se detuvo.\nRevisa rupeex-host.log"));
+                runOnUiThread(() -> showStatus(getString(com.rupeex.R.string.game_host_stopped)));
             }
         }, "rupeex-host-launcher").start();
 

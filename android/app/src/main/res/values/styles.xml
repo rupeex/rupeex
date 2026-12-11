@@ -13,6 +13,19 @@
         <item name="android:alertDialogTheme">@style/Theme.RupeeX.Dialog</item>
     </style>
 
+    <!-- Titulos estilo Wii: sans redondeada del sistema (medium), azul oscuro y
+         un poco de aire entre letras; sin fuentes de Nintendo (solo el estilo). -->
+    <style name="WiiHeading">
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:letterSpacing">0.03</item>
+    </style>
+
+    <style name="WiiTitle">
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:letterSpacing">0.02</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+
     <!-- Dialogos: tarjeta blanca redondeada, botones azules como el resto del menu -->
     <style name="Theme.RupeeX.Dialog" parent="ThemeOverlay.MaterialComponents.MaterialAlertDialog">
         <item name="android:windowBackground">@drawable/wii_dialog_bg</item>

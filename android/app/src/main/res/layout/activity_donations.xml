@@ -11,10 +11,11 @@
         android:padding="24dp">
 
         <TextView
+            style="@style/WiiHeading"
             android:id="@+id/tv_donate_title"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="Apoya a RupeeX"
+            android:text="@string/ui_apoya_a_rupeex"
             android:textColor="@color/wii_blue_dark"
             android:textSize="24sp"
             android:textStyle="bold"
@@ -25,17 +26,19 @@
             android:id="@+id/tv_donate_subtitle"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="RupeeX es gratis para todos. Si te gusta, puedes invitar un café al desarrollo (opcional, sin cuenta Pro ni publicidad)."
+            android:text="@string/ui_rupeex_es_gratis_para_todos_si_te_gusta_pued"
             android:textColor="@color/rupeex_text_secondary"
             android:textSize="16sp"
             android:gravity="center"
             android:layout_marginBottom="24dp"/>
 
-        <!-- PayPal -->
+        <!-- PayPal por correo directo: paypal.me no esta disponible en Venezuela,
+             asi que el donante copia el correo y lo pega en "Enviar dinero" de
+             PayPal (sin enlace de donacion formal, que PayPal bloqueo). -->
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="PayPal"
+            android:text="@string/donate_paypal_email_title"
             android:textColor="@color/rupeex_text_primary"
             android:textSize="18sp"
             android:textStyle="bold"
@@ -44,26 +47,37 @@
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="Donación a oswaldotorrees@gmail.com (se abre PayPal en el navegador o la app)."
+            android:text="@string/donate_paypal_email_desc"
             android:textColor="@color/rupeex_text_secondary"
             android:textSize="14sp"
             android:layout_marginBottom="12dp"/>
 
         <Button
-            android:id="@+id/btn_paypal"
+            android:id="@+id/btn_paypal_copy"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="Donar con PayPal"
+            android:text="@string/donate_paypal_copy_email"
+            android:background="@drawable/wii_btn_blue"
+            android:textColor="@color/rupeex_white"
+            android:textSize="16sp"
+            android:layout_marginBottom="12dp"/>
+
+        <Button
+            android:id="@+id/btn_paypal_open"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/donate_paypal_open"
             android:background="@drawable/wii_btn_blue"
             android:textColor="@color/rupeex_white"
             android:textSize="16sp"
             android:layout_marginBottom="28dp"/>
 
-        <!-- Binance Pay -->
+        <!-- Binance Pay: ID directo + correo + QR del usuario + enlace personal.
+             El QR se busca en Descargas/QR.jpeg (tu archivo real de Binance). -->
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="Binance Pay"
+            android:text="@string/ui_binance_pay"
             android:textColor="@color/rupeex_text_primary"
             android:textSize="18sp"
             android:textStyle="bold"
@@ -72,7 +86,7 @@
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="Envía por Binance Pay al ID 205791545 (ShadowNs). El botón copia el ID al portapapeles: pégalo en Binance Pay para enviar tu donación."
+            android:text="@string/donate_binance_instructions"
             android:textColor="@color/rupeex_text_secondary"
             android:textSize="14sp"
             android:layout_marginBottom="12dp"/>
@@ -81,16 +95,65 @@
             android:id="@+id/btn_binance"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="Copiar mi ID de Binance Pay"
+            android:text="@string/ui_copiar_mi_id_de_binance_pay"
             android:background="@drawable/wii_btn_blue"
             android:textColor="@color/rupeex_white"
             android:textSize="16sp"
-            android:layout_marginBottom="28dp"/>
+            android:layout_marginBottom="12dp"/>
+
+        <Button
+            android:id="@+id/btn_binance_copy_email"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/donate_binance_copy_email"
+            android:background="@drawable/wii_btn_blue"
+            android:textColor="@color/rupeex_white"
+            android:textSize="16sp"
+            android:layout_marginBottom="12dp"/>
+
+        <Button
+            android:id="@+id/btn_binance_open"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/donate_binance_open"
+            android:background="@drawable/wii_btn_blue"
+            android:textColor="@color/rupeex_white"
+            android:textSize="16sp"
+            android:layout_marginBottom="12dp"/>
 
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="Gracias por apoyar RupeeX."
+            android:text="@string/donate_binance_qr_file_desc"
+            android:textColor="@color/rupeex_text_secondary"
+            android:textSize="13sp"
+            android:layout_marginBottom="8dp"/>
+
+        <Button
+            android:id="@+id/btn_binance_qr"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/donate_binance_qr_btn"
+            android:background="@drawable/wii_btn_blue"
+            android:textColor="@color/rupeex_white"
+            android:textSize="16sp"
+            android:layout_marginBottom="12dp"/>
+
+        <Button
+            android:id="@+id/btn_binance_link"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/donate_binance_link_btn"
+            android:background="@drawable/wii_btn_blue"
+            android:textColor="@color/rupeex_white"
+            android:textSize="16sp"
+            android:visibility="gone"
+            android:layout_marginBottom="12dp"/>
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/ui_gracias_por_apoyar_rupeex"
             android:textColor="@color/rupeex_text_secondary"
             android:textSize="12sp"
             android:gravity="center"

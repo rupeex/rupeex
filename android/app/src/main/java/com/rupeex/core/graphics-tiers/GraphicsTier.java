@@ -1,5 +1,7 @@
 package com.rupeex.core.graphics.tiers;
 
+import android.content.Context;
+
 import com.rupeex.core.device.detector.DeviceDetector;
 import com.rupeex.R;
 
@@ -32,6 +34,17 @@ public enum GraphicsTier {
         this.shadows = shadows;
         this.postProcessing = postProcessing;
         this.fpsDescription = fpsDescription;
+    }
+
+    /** Localized name for UI (falls back to the stored Spanish name without a context). */
+    public String displayName(Context ctx) {
+        if (ctx == null) return displayName;
+        switch (this) {
+            case MEDIUM: return ctx.getString(R.string.graphics_medium);
+            case HIGH: return ctx.getString(R.string.graphics_high);
+            case LOW:
+            default: return ctx.getString(R.string.graphics_low);
+        }
     }
 
     /**
